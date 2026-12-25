@@ -5,7 +5,6 @@ namespace ESolution\BriPayments\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class AuthB2BMiddleware
@@ -24,7 +23,7 @@ class AuthB2BMiddleware
 
         $token = str_replace('Bearer ', '', $token);
         $tokenData = DB::table('bri_access_tokens')
-            ->where('token', $token)
+            ->where('token', hash('sha256', $token))
             ->where('expires_at', '>', now())
             ->first();
 
@@ -40,7 +39,8 @@ class AuthB2BMiddleware
             ->where('id', $tokenData->client_id)
             ->first();
 
-        $request->merge(['client' => (array) $dataClient]);
+        // Kept out of request input so the client secret never reaches payloads/events.
+        $request->attributes->set('bri_client', (array) $dataClient);
 
         return $next($request);
     }

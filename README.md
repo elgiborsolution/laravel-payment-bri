@@ -40,8 +40,8 @@ It is designed to be production-friendly, with clear signatures, headers, and ti
 ## Requirements
 
 - PHP **8.2+**
-- Laravel **10.x or 11.x**
-- `ext-openssl`
+- Laravel **12.x or 13.x**
+- `ext-openssl`, `ext-bcmath`
 - Network access to BRI sandbox/production endpoints
 
 ---
@@ -245,41 +245,47 @@ $reportTime = $briva->getReportTime(
 
 ## Webhooks
 
-### QRIS Notification
-- Route: `POST /bri/qris/notify` (can be changed in `config/bri.php`)
-- Controller: `ESolution\BriPayments\Http\Controllers\QrisNotificationController@handle`
-- Event: `ESolution\BriPayments\Events\QrisPaymentNotified`
+All inbound routes are public (BRI calls them) but authenticated by signature. Every route path and
+middleware is configurable in `config/bri.php`. There are **no app-facing routes**, so no permissions
+are required.
 
-**Usage:**
+| Route (default) | Purpose | Auth |
+|---|---|---|
+| `POST bri/snap/v1.0/access-token/b2b` | Issue B2B token to BRI (single tenant) | RSA-SHA256 over `X-CLIENT-KEY\|X-TIMESTAMP` (BRI public key) + timestamp window |
+| `POST bri/{tenant}/snap/v1.0/access-token/b2b` | Same, per tenant | same |
+| `POST bri/qris/notify` | QRIS payment notify (single tenant) | `auth.b2b` token + SNAP HMAC signature |
+| `POST bri/{tenant}/snap/v1.1/qr/qr-mpm-notify` | QRIS payment notify (tenant) | same |
+| `POST bri/snap/v1.0/transfer-va/notify-payment-intrabank` | BRIVA payment notify (single tenant) | same |
+| `POST bri/{tenant}/snap/v1.0/transfer-va/notify-payment-intrabank` | BRIVA payment notify (tenant) | same |
+
+Notification handling, in order:
+
+1. `X-TIMESTAMP` must be within `bri.signature_tolerance` seconds (default 300) of server time.
+2. `X-SIGNATURE` must equal `base64(HMAC-SHA512(client_secret, POST:path:accessToken:sha256(minify(body)):X-TIMESTAMP))`
+   (compared with `hash_equals`). On tenant routes the B2B token's client must belong to `{tenant}`.
+3. The payment is recorded in `bri_payment_notifications` (unique per channel + tenant + BRI reference);
+   a repeat is acknowledged with success and does nothing else.
+4. The stored bill (`bri_qris_payment_logs.reff_id` = `originalPartnerReferenceNo`, or
+   `bri_va_payment_logs.bri_va_number` = `virtualAccountNo`) must exist and its amount must equal the
+   paid amount (bcmath). The bill is then marked `PAID`.
+5. Only then, after commit, the event fires — exactly once per payment.
+
+Invalid signature or stale timestamp → `401`, no event, no DB write. Unknown bill → `404xx12`; amount
+mismatch → `404xx13` (nothing is recorded, so BRI may retry).
+
+Events (`validSignature` is always `true` now; `headers` never contain the bearer token):
+
 ```php
-use ESolution\BriPayments\Events\QrisPaymentNotified;
-use Illuminate\Support\Facades\Event;
+use ESolution\BriPayments\Events\QrisPaymentNotified;        // also QrisPaymentTenantNotified ($event->tenant)
+use ESolution\BriPayments\Events\BrivaPaymentNotified;       // also BrivaPaymentTenantNotified ($event->tenant)
 
 Event::listen(QrisPaymentNotified::class, function ($event) {
-    // $event->payload, $event->headers, $event->validSignature
-    // Update your order/payment here
+    // $event->payload — the bill row is already PAID; fulfil the order here.
 });
 ```
 
-### BRIVA Push Notification
-- Route: `POST /bri/briva/notify` (can be changed in `config/bri.php`)
-- Controller: `ESolution\BriPayments\Http\Controllers\BrivaNotificationController@handle`
-- Event: `ESolution\BriPayments\Events\BrivaPaymentNotified`
-
-The controller verifies `BRI-Signature`. BRI’s push docs often sign using the **absolute partner URL** as `path`. Some integrations sign only the **path** (without scheme/host). The package verifies both for compatibility.
-
-**Usage:**
-```php
-use ESolution\BriPayments\Events\BrivaPaymentNotified;
-use Illuminate\Support\Facades\Event;
-
-Event::listen(BrivaPaymentNotified::class, function ($event) {
-    // $event->payload, $event->headers, $event->validSignature
-    // Update your VA/payment here
-});
-```
-
----
+QRIS notifications with `latestTransactionStatus` other than `00` are forwarded to the event but do not
+mark anything paid.
 
 ## Examples
 
@@ -337,11 +343,38 @@ class VaController
 
 ## Production Notes & Security
 
-- Rotate secrets regularly and do not log sensitive headers or bodies.
-- Constrain webhook routes with IP allowlist or additional shared secrets if possible.
-- Implement idempotency for webhook processing to avoid double credits.
-- Add retries/backoff for intermittent gateway errors.
-- Monitor and alert on non-`00` statuses and signature mismatches.
+- Run migrations after upgrading: `bri_payment_notifications` is required for idempotency.
+- B2B access tokens issued to BRI are stored as SHA-256 hashes.
+- The old `bri/get-signature-auth` helper is removed. The symmetric `bri/get-signature` helper is only
+  registered when `BRI_SIGNATURE_HELPER=true` — never enable it in production.
+- BRIVA customer numbers are allocated with an atomic `Cache::increment`; use a shared cache store that
+  supports atomic increments (redis, memcached, database) when running more than one worker.
+- Outbound HTTP uses a 10s connect timeout and the configured request timeout (default 30s).
+- `BRI_REQUIRE_STORED_BILL=false` lets notifications for bills created outside this package fire events
+  (still signed and de-duplicated) but **without** an amount check — avoid unless you check the amount
+  in your listener.
+
+---
+
+## Upgrading
+
+### 1.x → 2.0
+
+- Requires Laravel 12 or 13.
+- Run `php artisan migrate` (new `bri_payment_notifications` table). Re-publish the config or add
+  `signature_tolerance`, `require_stored_bill`, `signature_helper` keys.
+- `POST bri/get-signature-auth` is gone; `bri/get-signature` is off by default.
+- QRIS notifications are now verified with the SNAP symmetric signature (body included) instead of the
+  RSA token signature, and must be fresh. Invalid ones get `401` and **no event**.
+- The single-tenant BRIVA notify (`BrivaNotificationController`) now uses the SNAP scheme
+  (`X-SIGNATURE`/`X-TIMESTAMP`) like the tenant route, not the Non-SNAP `BRI-Signature` headers, and
+  responds with SNAP codes.
+- Events fire only for valid, first-time, amount-matching payments; the package marks the stored bill
+  `PAID`. Listeners no longer need to check `validSignature` or de-duplicate.
+- Event `headers` no longer include `Authorization`. `auth.b2b` now stores the client in
+  `$request->attributes->get('bri_client')` instead of merging it into request input.
+- Existing B2B tokens (plaintext, ≤1h) become invalid on deploy; BRI simply requests a new one.
+- `BrivaSnapClient::generateCustomerNo()` no longer reuses `PENDING` numbers.
 
 ---
 

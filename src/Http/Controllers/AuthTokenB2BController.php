@@ -8,6 +8,7 @@ use Illuminate\Support\Str;
 use Illuminate\Support\Facades\DB;
 use ESolution\BriPayments\Support\SnapSignature;
 use ESolution\BriPayments\Support\BriConfig;
+use ESolution\BriPayments\Support\SnapNotification;
 
 class AuthTokenB2BController extends Controller
 {
@@ -28,7 +29,7 @@ class AuthTokenB2BController extends Controller
 
         // Regex untuk ISO 8601
         $pattern = '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/';
-        if (!preg_match($pattern, $timestamp)) {
+        if (!preg_match($pattern, $timestamp) || !SnapNotification::isFresh($timestamp)) {
             return response()->json([
                 'responseCode' => '4007301',
                 'responseMessage' => 'Invalid Field Format',
@@ -129,7 +130,7 @@ class AuthTokenB2BController extends Controller
         $token = Str::random(64);
         DB::table('bri_access_tokens')->insert([
             'client_id'  => $client->id,
-            'token'      => $token,
+            'token'      => hash('sha256', $token), // stored hashed; see AuthB2BMiddleware
             'expires_at' => now()->addHours(1),
         ]);
 
@@ -140,48 +141,6 @@ class AuthTokenB2BController extends Controller
         ], 200);
     }
 
-
-    public function getSignatureAuth(Request $request, $tenant=null)
-    {
-        // 1. Data untuk signature
-        $clientId = $request->header('X-CLIENT-KEY');;
-
-        // 2. Timestamp sesuai format ISO8601 + milliseconds + timezone
-        $timestamp = $request->header('X-TIMESTAMP');
-        // contoh: 2025-10-20T09:15:30.456+07:00
-
-        // 3. Buat stringToSign
-        $stringToSign = $clientId . '|' . $timestamp;
-
-        // 4. Load private key (PEM)
-        $config = config('bri');
-        $privatePath = base_path($config['qris']['private_key_path']);
-
-        // Cek file ada dan readable
-        if (!file_exists($privatePath) || !is_readable($privatePath)) {
-
-            return response()->json([
-                'responseCode' => '4017301',
-                'responseMessage' => 'Invalid Token (B2B)',
-            ], 401);
-        }
-        $privateKey = openssl_pkey_get_private(file_get_contents($privatePath));
-
-        // 5. Sign string dengan RSA + SHA256
-        openssl_sign($stringToSign, $signature, $privateKey, OPENSSL_ALGO_SHA256);
-
-        // 6. Encode signature ke Base64
-        $xSignature = base64_encode($signature);
-
-        // 7. Header final untuk request
-        $headers = [
-            'X-CLIENT-KEY' => $clientId,
-            'X-TIMESTAMP'  => $timestamp,
-            'X-SIGNATURE'  => $xSignature,
-            'Content-Type' => 'application/json',
-        ];
-        return response()->json($headers, 200);
-    }
 
     public function getSignature(Request $request, $tenant = null)
     {
@@ -211,7 +170,7 @@ class AuthTokenB2BController extends Controller
         // Instance SnapSignature
         $sig = new SnapSignature();
         $bodyRaw = $request->getContent();
-        $client = $request->client ?? [];
+        $client = (array) $request->attributes->get('bri_client', []);
 
         // Generate signature
         $xSignature = $sig->generateSignature(

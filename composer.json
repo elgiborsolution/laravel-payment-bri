@@ -10,16 +10,31 @@
     }
   ],
   "require": {
-    "php": ">=8.2",
-    "illuminate/support": "^10|^11|^12",
-    "illuminate/http": "^10|^11|^12",
-    "illuminate/contracts": "^10|^11|^12",
+    "php": "^8.2",
+    "ext-bcmath": "*",
+    "ext-openssl": "*",
+    "illuminate/support": "^12.0|^13.0",
+    "illuminate/http": "^12.0|^13.0",
+    "illuminate/contracts": "^12.0|^13.0",
+    "illuminate/database": "^12.0|^13.0",
     "guzzlehttp/guzzle": "^7.9"
+  },
+  "require-dev": {
+    "orchestra/testbench": "^10.0|^11.0",
+    "phpunit/phpunit": "^11.0|^12.0"
   },
   "autoload": {
     "psr-4": {
       "ESolution\\BriPayments\\": "src/"
     }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "ESolution\\BriPayments\\Tests\\": "tests/"
+    }
+  },
+  "scripts": {
+    "test": "phpunit"
   },
   "extra": {
     "laravel": {
@@ -27,5 +42,7 @@
         "ESolution\\BriPayments\\BriPaymentsServiceProvider"
       ]
     }
-  }
+  },
+  "minimum-stability": "stable",
+  "prefer-stable": true
 }

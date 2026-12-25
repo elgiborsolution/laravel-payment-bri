@@ -62,33 +62,22 @@ class BrivaSnapClient
         $tenantId = $this->tenantId;
         $cacheKey = "briva_last_customer_no_{$tenantId}";
 
-        // 1. Cek VA yang belum dipakai
-        $unused = BriVaPaymentLog::where('status', 'PENDING')
-            ->when($tenantId, fn($q) => $q->where('tenant_id', $tenantId))
-            ->orderBy('id', 'ASC')
-            ->value('customer_no');
-
-        if ($unused) {
-            return str_pad((int)$unused, 13, '0', STR_PAD_LEFT);
-        }
-
-        // 2. Ambil dari cache
-        $last = Cache::get($cacheKey);
-
-        if (!$last) {
-            $last = BriVaPaymentLog::when($tenantId, fn($q) => $q->where('tenant_id', $tenantId))
+        // Seed once from the DB (add() is a no-op if the key exists), then take the next
+        // number atomically so concurrent requests never get the same VA number.
+        // Unused PENDING numbers are not reused: a PENDING row may belong to an in-flight request.
+        if (! Cache::has($cacheKey)) {
+            $last = BriVaPaymentLog::when($tenantId, fn ($q) => $q->where('tenant_id', $tenantId))
                 ->orderBy('id', 'DESC')
                 ->value('customer_no');
-
-            $last = $last ? (int)$last : 0;
+            Cache::add($cacheKey, $last ? (int) $last : 0);
         }
 
-        $next = $last + 1;
-        $customerNo = str_pad($next, 13, '0', STR_PAD_LEFT);
+        $next = Cache::increment($cacheKey);
+        if (! is_int($next) || $next < 1) {
+            throw new RuntimeException('Cache store does not support atomic increment; cannot allocate a BRIVA customer number.');
+        }
 
-        Cache::put($cacheKey, $next, 86400);
-
-        return $customerNo;
+        return str_pad((string) $next, 13, '0', STR_PAD_LEFT);
     }
 
     private function findOrCreateVaLog(array $params, string $customerNo): BriVaPaymentLog
@@ -238,9 +227,6 @@ class BrivaSnapClient
             return $this->createVa($params, $amount, $currency);
         }
 
-        // ERROR lain → hapus cache nomor terakhir agar regenerate
-        Cache::forget("briva_last_customer_no_{$tenantId}");
-
         return $res;
     }
      /**
@@ -388,8 +374,7 @@ class BrivaSnapClient
      */
     public function deleteVa(array $params): array
     {
-
-        $cleanVa = str_replace(' ', '', $virtualAccountNo);
+        $cleanVa = str_replace(' ', '', (string) ($params['virtualAccountNo'] ?? ''));
 
         $dataVa = $this->findVa($cleanVa);
         $token = $this->getToken();
