@@ -22,7 +22,7 @@ class AuthB2BMiddleware
         }
 
         $token = str_replace('Bearer ', '', $token);
-        $tokenData = DB::table('bri_access_tokens')
+        $tokenData = DB::connection(config('bri.connection'))->table('bri_access_tokens')
             ->where('token', hash('sha256', $token))
             ->where('expires_at', '>', now())
             ->first();
@@ -35,7 +35,7 @@ class AuthB2BMiddleware
         }
 
 
-        $dataClient = DB::table('bri_clients')
+        $dataClient = DB::connection(config('bri.connection'))->table('bri_clients')
             ->where('id', $tokenData->client_id)
             ->first();
 

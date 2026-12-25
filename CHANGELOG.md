@@ -26,6 +26,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - Single-tenant B2B token route `bri/snap/v1.0/access-token/b2b`.
 
 ### Fixed
+- Models no longer read `env('DB_CONNECTION')` (null under config cache, ignored runtime/tenancy switches); new `bri.connection` (`BRI_DB_CONNECTION`, default = app default connection), also used by the B2B token tables.
 - BRIVA customer numbers allocated atomically (no duplicates under concurrency; `PENDING` numbers are not reused).
 - `BriConfig::for(null)` (single-tenant) no longer throws.
 - `BrivaSnapClient::deleteVa()` used an undefined variable.

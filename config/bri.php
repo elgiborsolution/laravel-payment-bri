@@ -1,5 +1,8 @@
 <?php
 return [
+    // DB connection for package tables; null = default connection (e.g. set to your central connection under tenancy).
+    'connection' => env('BRI_DB_CONNECTION'),
+
     'base_url' => env('BRI_BASE_URL', 'https://sandbox.partner.api.bri.co.id'),
 
     // Max clock skew (seconds) accepted on inbound X-TIMESTAMP (token requests and notifications).

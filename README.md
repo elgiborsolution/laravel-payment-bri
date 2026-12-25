@@ -371,7 +371,9 @@ class VaController
 
 - Requires Laravel 12 or 13.
 - Run `php artisan migrate` (new `bri_payment_notifications` table). Re-publish the config or add
-  `signature_tolerance`, `require_stored_bill`, `signature_helper` keys.
+  `connection`, `signature_tolerance`, `require_stored_bill`, `signature_helper` keys. Models now use
+  `bri.connection` (null = default connection) instead of `env('DB_CONNECTION')`; under tenancy set
+  `BRI_DB_CONNECTION` to your central connection.
 - `POST bri/get-signature-auth` is gone; `bri/get-signature` is off by default.
 - QRIS notifications are now verified with the SNAP symmetric signature (body included) instead of the
   RSA token signature, and must be fresh. Invalid ones get `401` and **no event**.

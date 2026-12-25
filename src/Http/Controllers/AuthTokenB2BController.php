@@ -37,7 +37,7 @@ class AuthTokenB2BController extends Controller
         }
 
         // Ambil client
-        $query = DB::table('bri_clients')->where('client_id', $clientId);
+        $query = DB::connection(config('bri.connection'))->table('bri_clients')->where('client_id', $clientId);
         if (!empty($tenant)) {
             $query->where('tenant_id', $tenant);
         }
@@ -128,7 +128,7 @@ class AuthTokenB2BController extends Controller
 
         // Generate token
         $token = Str::random(64);
-        DB::table('bri_access_tokens')->insert([
+        DB::connection(config('bri.connection'))->table('bri_access_tokens')->insert([
             'client_id'  => $client->id,
             'token'      => hash('sha256', $token), // stored hashed; see AuthB2BMiddleware
             'expires_at' => now()->addHours(1),
