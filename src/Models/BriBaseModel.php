@@ -7,10 +7,11 @@ use Illuminate\Database\Eloquent\Model;
 abstract class BriBaseModel extends Model
 {
     /**
-     * Override connection agar selalu pakai DB utama sesuai ENV.
+     * Connection from config('bri.connection'); null = the app's current default connection.
+     * (env() is not used: it returns null once config is cached and ignores runtime switches.)
      */
     public function getConnectionName()
     {
-        return env('DB_CONNECTION', 'mysql');
+        return config('bri.connection') ?? parent::getConnectionName();
     }
 }

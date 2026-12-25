@@ -33,7 +33,7 @@ class HttpClient
 
         $req = Http::withHeaders(array_merge($headers, [
             'Content-Type' => $contentType
-        ]))->timeout($timeout);
+        ]))->connectTimeout(10)->timeout($timeout);
 
         $resp = $req->send('DELETE', $base . $url, ['body' => $body]);
 
@@ -51,7 +51,7 @@ class HttpClient
 
         $timeout = $timeout ?? (int)($this->config['qris']['timeout'] ?? 30);
 
-        $req = Http::withHeaders($headers)->timeout($timeout);
+        $req = Http::withHeaders($headers)->connectTimeout(10)->timeout($timeout);
 
         if ($body !== null) {
             if (is_array($body)) {

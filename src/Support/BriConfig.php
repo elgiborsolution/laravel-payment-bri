@@ -10,8 +10,12 @@ class BriConfig
     /**
      * Get BRIVA/SNAP/Qris configuration for a tenant.
      */
-    public static function for(string $tenantId): array
+    public static function for(?string $tenantId): array
     {
+        if ($tenantId === null || $tenantId === '') {
+            return config('bri');
+        }
+
         try {
             $client = Cache::remember(
                 "bri_client_{$tenantId}",
