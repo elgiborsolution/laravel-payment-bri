@@ -140,4 +140,18 @@ class BrivaNotificationTest extends TestCase
         $this->send($body)->assertStatus(400)->assertJson(['responseCode' => '4003401']);
         Event::assertNotDispatched(BrivaPaymentTenantNotified::class);
     }
+
+    public function test_billed_total_amount_is_not_accepted_as_paid_amount(): void
+    {
+        Event::fake([BrivaPaymentTenantNotified::class]);
+        $bill = $this->bill();
+        $body = $this->payload();
+        unset($body['additionalInfo']);
+        $body['totalAmount'] = ['value' => '50000.00', 'currency' => 'IDR'];
+        $body['paidAmount'] = ['value' => '50000.00', 'currency' => 'IDR'];
+
+        $this->send($body)->assertStatus(400);
+        $this->assertSame('WAITING_PAYMENT', $bill->fresh()->status);
+        Event::assertNotDispatched(BrivaPaymentTenantNotified::class);
+    }
 }

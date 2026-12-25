@@ -270,6 +270,12 @@ Notification handling, in order:
 4. The stored bill (`bri_qris_payment_logs.reff_id` = `originalPartnerReferenceNo`, or
    `bri_va_payment_logs.bri_va_number` = `virtualAccountNo`) must exist and its amount must equal the
    paid amount (bcmath). The bill is then marked `PAID`.
+   Paid amount source (per BRI docs): BRIVA = `additionalInfo.paymentAmount`
+   ([Notification for Payment (Push Notif)](https://developers.bri.co.id/en/snap-bi/apidocs-virtual-account-notification-payment-push-notif);
+   the payload has no `paidAmount`/`totalAmount`/status field, the notification itself is the payment flag);
+   QRIS = `amount.value`, and only `latestTransactionStatus` `00` (Success) settles
+   ([QRIS MPM Dinamis Notification v1.1](https://developers.bri.co.id/en/docs/qris-merchant-presented-mode-mpm-dinamis-notification-v11),
+   which also defines the symmetric signature formula above).
 5. Only then, after commit, the event fires — exactly once per payment.
 
 Invalid signature or stale timestamp → `401`, no event, no DB write. Unknown bill → `404xx12`; amount

@@ -29,8 +29,9 @@ class BrivaNotificationController extends SnapNotificationController
             return $this->reply(400, '02', 'Invalid Mandatory Field virtualAccountNo');
         }
 
-        // shortcut: BRI intrabank notify carries the amount in additionalInfo.paymentAmount; other SNAP variants use paidAmount/totalAmount.
-        $amount = data_get($payload, 'paidAmount.value') ?? data_get($payload, 'additionalInfo.paymentAmount') ?? data_get($payload, 'totalAmount.value');
+        // BRI notify-payment-intrabank spec: the paid amount is additionalInfo.paymentAmount (M). There is no
+        // paidAmount/totalAmount/status field; totalAmount elsewhere is the billed amount, never accept it as payment.
+        $amount = data_get($payload, 'additionalInfo.paymentAmount');
         $reference = (string) ($payload['paymentRequestId'] ?? $request->header('X-EXTERNAL-ID', ''));
 
         $bill = BriVaPaymentLog::query()

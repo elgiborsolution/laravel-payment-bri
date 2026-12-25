@@ -5,6 +5,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ## [2.0.0] - Unreleased
 
 ### Security
+- BRIVA notify reads the paid amount only from `additionalInfo.paymentAmount` (BRI spec); `paidAmount`/`totalAmount` are no longer accepted.
 - Removed the public `bri/get-signature-auth` route that signed arbitrary input with the merchant private key.
 - `bri/get-signature` helper is now opt-in (`bri.signature_helper.enabled`, default `false`).
 - QRIS and BRIVA notifications are verified with the SNAP HMAC signature over method, path, token,
