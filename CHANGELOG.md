@@ -11,13 +11,16 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   body hash and timestamp, with a timestamp freshness window, before any side effect; invalid requests
   get `401` and fire no event.
 - B2B token requests must carry a fresh timestamp; issued tokens are stored hashed.
-- Tenant notification routes check the B2B token's client belongs to the route tenant.
+- Tenant notification routes check the B2B token's client belongs to the route tenant; single-tenant routes
+  reject tenant tokens and only match bills without a tenant.
+- Signature body hash is computed over the raw request bytes first (padding normalization only as fallback).
+- QRIS notifications without `latestTransactionStatus` are not treated as paid.
 - The client secret is no longer merged into request input (and therefore event payloads); event headers
   drop the bearer token.
 
 ### Added
 - `bri_payment_notifications` table: notifications are idempotent per channel + tenant + BRI reference.
-- Amount check (bcmath) against the stored QRIS/VA log; the log is marked `PAID` and the event fires once, after commit.
+- Amount check (bcmath; JSON numbers normalized exactly, invalid amounts → 400) against the stored QRIS/VA log; the log is marked `PAID` and the event fires once, after commit.
 - Testbench/PHPUnit suite and GitHub Actions CI.
 - Single-tenant B2B token route `bri/snap/v1.0/access-token/b2b`.
 

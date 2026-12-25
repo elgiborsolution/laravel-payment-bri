@@ -65,4 +65,21 @@ class B2BAuthTest extends TestCase
     {
         $this->postJson('/bri/qris/notify', [])->assertStatus(400);
     }
+
+    public function test_tenant_token_cannot_use_single_tenant_route(): void
+    {
+        Event::fake([QrisPaymentNotified::class]);
+        $token = $this->issueToken('t1');
+        BriQrisPaymentLog::create(['reff_id' => 'INV-1', 'amount' => '10.00', 'status' => 'WAITING_PAYMENT']);
+        $body = [
+            'originalReferenceNo' => 'R1', 'originalPartnerReferenceNo' => 'INV-1', 'latestTransactionStatus' => '00',
+            'amount' => ['value' => '10.00', 'currency' => 'IDR'],
+        ];
+
+        // Correctly signed with tenant t1's own secret, but t1 does not own the single-tenant route.
+        $this->postJson('/bri/qris/notify', $body, $this->snapHeaders('/bri/qris/notify', $body, $token, self::SECRET . 't1'))
+            ->assertUnauthorized();
+
+        Event::assertNotDispatched(QrisPaymentNotified::class);
+    }
 }

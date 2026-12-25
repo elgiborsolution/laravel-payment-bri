@@ -106,4 +106,38 @@ class BrivaNotificationTest extends TestCase
 
         Event::assertDispatchedTimes(BrivaPaymentTenantNotified::class, 1);
     }
+
+    public function test_signature_over_raw_body_bytes_is_accepted(): void
+    {
+        Event::fake([BrivaPaymentTenantNotified::class]);
+        $bill = $this->bill();
+        // Unpadded partnerServiceId/virtualAccountNo, pretty-printed: signed exactly as sent.
+        $body = $this->payload();
+        $body['partnerServiceId'] = '77777';
+        $body['virtualAccountNo'] = '777770000000000001';
+        $raw = json_encode($body, JSON_PRETTY_PRINT);
+        $timestamp = now()->format('Y-m-d\TH:i:sP');
+        $signature = base64_encode(hash_hmac('sha512', 'POST:' . self::SIGNED_PATH . ':tok:' . hash('sha256', $raw) . ':' . $timestamp, self::SECRET . 't1', true));
+
+        $this->call('POST', self::PATH, [], [], [], [
+            'HTTP_AUTHORIZATION' => 'Bearer tok',
+            'HTTP_X_TIMESTAMP' => $timestamp,
+            'HTTP_X_SIGNATURE' => $signature,
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_ACCEPT' => 'application/json',
+        ], $raw)->assertOk();
+
+        $this->assertSame('PAID', $bill->fresh()->status);
+    }
+
+    public function test_missing_amount_is_a_format_error_not_a_permanent_reject(): void
+    {
+        Event::fake([BrivaPaymentTenantNotified::class]);
+        $this->bill();
+        $body = $this->payload();
+        unset($body['additionalInfo']);
+
+        $this->send($body)->assertStatus(400)->assertJson(['responseCode' => '4003401']);
+        Event::assertNotDispatched(BrivaPaymentTenantNotified::class);
+    }
 }

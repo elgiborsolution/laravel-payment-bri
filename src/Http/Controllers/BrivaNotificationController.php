@@ -36,8 +36,8 @@ class BrivaNotificationController extends SnapNotificationController
         $bill = BriVaPaymentLog::query()
             ->whereRaw("REPLACE(bri_va_number, ' ', '') = ?", [$va])
             ->whereIn('status', ['PENDING', 'WAITING_PAYMENT', 'PAID'])
-            ->when($tenant !== null, fn ($q) => $q->where('tenant_id', $tenant))
             ->orderByDesc('id');
+        SnapNotification::scopeTenant($bill, $tenant);
 
         $dispatch = fn () => Event::dispatch($tenant === null
             ? new BrivaPaymentNotified($payload, $this->safeHeaders($request), true)

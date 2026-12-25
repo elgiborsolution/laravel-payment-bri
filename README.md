@@ -262,7 +262,9 @@ Notification handling, in order:
 
 1. `X-TIMESTAMP` must be within `bri.signature_tolerance` seconds (default 300) of server time.
 2. `X-SIGNATURE` must equal `base64(HMAC-SHA512(client_secret, POST:path:accessToken:sha256(minify(body)):X-TIMESTAMP))`
-   (compared with `hash_equals`). On tenant routes the B2B token's client must belong to `{tenant}`.
+   (compared with `hash_equals`). The body hash is taken over the raw request bytes first; the minified and
+   legacy padded forms are only fallbacks. On tenant routes the B2B token's client must belong to
+   `{tenant}`; single-tenant routes accept only clients and bills without a tenant (`null`, `''`, `default`).
 3. The payment is recorded in `bri_payment_notifications` (unique per channel + tenant + BRI reference);
    a repeat is acknowledged with success and does nothing else.
 4. The stored bill (`bri_qris_payment_logs.reff_id` = `originalPartnerReferenceNo`, or
@@ -284,8 +286,9 @@ Event::listen(QrisPaymentNotified::class, function ($event) {
 });
 ```
 
-QRIS notifications with `latestTransactionStatus` other than `00` are forwarded to the event but do not
-mark anything paid.
+QRIS notifications whose `latestTransactionStatus` is missing or not `00` are forwarded to the event but do
+not mark anything paid. Amounts may be JSON strings or numbers; numbers must be exact at 2 decimals,
+otherwise the request gets `400` (invalid format), never a permanent reject.
 
 ## Examples
 

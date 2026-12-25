@@ -54,8 +54,8 @@ class QrisNotificationController extends SnapNotificationController
             : new QrisPaymentTenantNotified($payload, $this->safeHeaders($request), true, $tenant));
         $okExtra = ['additionalInfo' => $payload['additionalInfo'] ?? []];
 
-        // Non-success statuses are informational: forwarded, nothing is marked paid.
-        if (($payload['latestTransactionStatus'] ?? '00') !== '00') {
+        // Only an explicit '00' is a payment; other or missing statuses are forwarded, nothing is marked paid.
+        if (($payload['latestTransactionStatus'] ?? null) !== '00') {
             $dispatch();
 
             return $this->reply(200, '00', 'Successful', $okExtra);
@@ -63,8 +63,8 @@ class QrisNotificationController extends SnapNotificationController
 
         $bill = BriQrisPaymentLog::query()
             ->where('reff_id', $payload['originalPartnerReferenceNo'])
-            ->when($tenant !== null, fn ($q) => $q->where('tenant_id', $tenant))
             ->orderByDesc('id');
+        SnapNotification::scopeTenant($bill, $tenant);
 
         return $this->settleAndDispatch('qris', (string) $payload['originalReferenceNo'], $tenant, $bill, $payload['amount']['value'], $payload, $dispatch, $okExtra);
     }

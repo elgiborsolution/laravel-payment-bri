@@ -31,7 +31,7 @@ class SnapNotification
 
         // Client resolved from the B2B access token by the auth.b2b middleware.
         $client = (array) $request->attributes->get('bri_client', []);
-        if ($tenant !== null && $client && (string) ($client['tenant_id'] ?? '') !== $tenant) {
+        if ($client && ! self::sameTenant($client['tenant_id'] ?? null, $tenant)) {
             return false;
         }
 
@@ -43,17 +43,51 @@ class SnapNotification
         $token = trim(str_replace('Bearer ', '', (string) $request->header('Authorization', '')));
         $path = $request->getPathInfo();
         $pos = strpos($path, '/snap/');
+        $raw = $request->getContent();
+        $method = strtoupper($request->getMethod());
         $sig = new SnapSignature(['common' => []]);
+
+        // Body hash candidates, most faithful first: the raw bytes BRI sent, the plain minified JSON,
+        // then the legacy normalization (3-space padded partnerServiceId/virtualAccountNo).
+        $decoded = json_decode($raw, true);
+        $bodyHashes = [$raw === '' ? '' : hash('sha256', $raw)];
+        if (is_array($decoded)) {
+            $bodyHashes[] = hash('sha256', json_encode($decoded, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        }
 
         // BRI signs either the full path or the path starting at /snap/ (when mounted under a prefix).
         foreach (array_unique([$path, $pos !== false ? substr($path, $pos) : $path]) as $candidate) {
-            $expected = $sig->generateSignature($candidate, $request->getMethod(), $token, $secret, $request->getContent(), $timestamp);
-            if (hash_equals($expected, $signature)) {
+            foreach (array_unique($bodyHashes) as $bodyHash) {
+                $expected = base64_encode(hash_hmac('sha512', "{$method}:{$candidate}:{$token}:{$bodyHash}:{$timestamp}", $secret, true));
+                if (hash_equals($expected, $signature)) {
+                    return true;
+                }
+            }
+            if (hash_equals($sig->generateSignature($candidate, $method, $token, $secret, $raw, $timestamp), $signature)) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /** Single-tenant routes (tenant null) accept only clients/bills without a tenant ('' / null / 'default'). */
+    public static function isSingleTenant(?string $tenant): bool
+    {
+        return in_array($tenant, [null, '', 'default'], true);
+    }
+
+    private static function sameTenant(?string $owner, ?string $tenant): bool
+    {
+        return $tenant === null ? self::isSingleTenant($owner) : (string) $owner === $tenant;
+    }
+
+    /** Scope a bill query to the route tenant (single-tenant → rows without a tenant). */
+    public static function scopeTenant(Builder $query, ?string $tenant): Builder
+    {
+        return $tenant === null
+            ? $query->where(fn ($q) => $q->whereNull('tenant_id')->orWhereIn('tenant_id', ['', 'default']))
+            : $query->where('tenant_id', $tenant);
     }
 
     public static function isFresh(string $timestamp): bool
@@ -123,12 +157,30 @@ class SnapNotification
         return self::PROCESSED;
     }
 
+    /**
+     * Normalize an amount to a non-negative decimal string, or null if invalid.
+     * JSON numbers arrive as int/float; floats are accepted only if exact at 2 decimals and < 1e13
+     * (well within double precision), so no rounding ever happens silently.
+     */
+    public static function money(mixed $value): ?string
+    {
+        if (is_int($value)) {
+            $value = (string) $value;
+        } elseif (is_float($value)) {
+            if (! is_finite($value) || $value < 0 || $value >= 1e13 || round($value, 2) !== $value) {
+                return null;
+            }
+            $value = number_format($value, 2, '.', '');
+        }
+
+        return is_string($value) && preg_match('/^\d+(\.\d+)?$/', $value) ? $value : null;
+    }
+
     public static function sameAmount(mixed $paid, mixed $billed): bool
     {
-        $re = '/^\d+(\.\d+)?$/';
-        $paid = is_string($paid) || is_int($paid) ? (string) $paid : '';
-        $billed = (string) $billed;
+        $paid = self::money($paid);
+        $billed = self::money($billed);
 
-        return preg_match($re, $paid) && preg_match($re, $billed) && bccomp($paid, $billed, 2) === 0;
+        return $paid !== null && $billed !== null && bccomp($paid, $billed, 2) === 0;
     }
 }

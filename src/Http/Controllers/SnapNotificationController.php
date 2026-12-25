@@ -34,6 +34,9 @@ abstract class SnapNotificationController extends Controller
         if ($reference === '') {
             return $this->reply(400, '02', 'Invalid Mandatory Field reference');
         }
+        if (SnapNotification::money($amount) === null) {
+            return $this->reply(400, '01', 'Invalid Field Format amount');
+        }
 
         $status = SnapNotification::settle($channel, $reference, $tenant, $bill, $amount, $payload);
 

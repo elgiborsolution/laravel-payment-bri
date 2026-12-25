@@ -25,6 +25,12 @@ class CustomerNumberTest extends TestCase
         $this->assertTrue(SnapNotification::sameAmount('10000', '10000.00'));
         $this->assertFalse(SnapNotification::sameAmount('10000.01', '10000.00'));
         $this->assertFalse(SnapNotification::sameAmount('1e4', '10000.00'));
-        $this->assertFalse(SnapNotification::sameAmount(10000.0, '10000.00'));
+        // JSON numbers decode to int/float: accepted only when exact at 2 decimals.
+        $this->assertTrue(SnapNotification::sameAmount(10000.0, '10000.00'));
+        $this->assertTrue(SnapNotification::sameAmount(10000, '10000.00'));
+        $this->assertTrue(SnapNotification::sameAmount(10000.1, '10000.10'));
+        $this->assertNull(SnapNotification::money(10000.005));
+        $this->assertNull(SnapNotification::money(-1));
+        $this->assertNull(SnapNotification::money(1e13));
     }
 }

@@ -141,4 +141,50 @@ class QrisNotificationTest extends TestCase
         $this->assertSame('PAID', $bill->fresh()->status);
         Event::assertDispatchedTimes(QrisPaymentTenantNotified::class, 1);
     }
+
+    public function test_numeric_json_amount_is_accepted(): void
+    {
+        Event::fake([QrisPaymentNotified::class]);
+        $bill = $this->bill();
+        // JSON number 10000.00 (decodes to float), sent as raw bytes.
+        $raw = str_replace('"10000.00"', '10000.00', json_encode($this->payload()));
+        $timestamp = now()->format('Y-m-d\TH:i:sP');
+        $signature = base64_encode(hash_hmac('sha512', 'POST:' . self::PATH . ':tok:' . hash('sha256', $raw) . ':' . $timestamp, self::SECRET, true));
+
+        $this->call('POST', self::PATH, [], [], [], [
+            'HTTP_AUTHORIZATION' => 'Bearer tok',
+            'HTTP_X_TIMESTAMP' => $timestamp,
+            'HTTP_X_SIGNATURE' => $signature,
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_ACCEPT' => 'application/json',
+        ], $raw)->assertOk();
+
+        $this->assertSame('PAID', $bill->fresh()->status);
+        Event::assertDispatchedTimes(QrisPaymentNotified::class, 1);
+    }
+
+    public function test_missing_transaction_status_is_not_treated_as_paid(): void
+    {
+        Event::fake([QrisPaymentNotified::class]);
+        $bill = $this->bill();
+        $body = $this->payload();
+        unset($body['latestTransactionStatus']);
+
+        $this->postJson(self::PATH, $body, $this->snapHeaders(self::PATH, $body, 'tok', self::SECRET))->assertOk();
+
+        $this->assertSame('WAITING_PAYMENT', $bill->fresh()->status);
+        $this->assertSame(0, DB::table('bri_payment_notifications')->count());
+    }
+
+    public function test_single_tenant_route_ignores_tenant_bills(): void
+    {
+        Event::fake([QrisPaymentNotified::class]);
+        $bill = $this->bill('t9');
+        $body = $this->payload();
+
+        $this->postJson(self::PATH, $body, $this->snapHeaders(self::PATH, $body, 'tok', self::SECRET))->assertNotFound();
+
+        $this->assertSame('WAITING_PAYMENT', $bill->fresh()->status);
+        Event::assertNotDispatched(QrisPaymentNotified::class);
+    }
 }
