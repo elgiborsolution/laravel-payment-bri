@@ -90,26 +90,18 @@ class QrisMultiTenantClient
 
     private function formatAmount($value)
     {
-        // Jika sudah punya titik desimal 2 digit → langsung return
-        if (preg_match('/^\d+(\.\d{2})$/', $value)) {
-            return $value;
-        }
+        $value = (string) $value;
 
-        // Jika sudah punya titik, tapi bukan 2 digit → normalisasi
+        // Plain positive decimal only; rounded half-up to 2 places with bcmath (float rounding drifts).
         if (preg_match('/^\d+(\.\d+)?$/', $value)) {
-            return number_format((float) $value, 2, '.', '');
+            $rounded = bcadd($value, '0.005', 2);
+            if (bccomp($rounded, '0', 2) > 0) {
+                return $rounded;
+            }
         }
 
-        // Jika input tanpa titik atau dalam bentuk string angka
-        if (is_numeric($value)) {
-            return number_format((float) $value, 2, '.', '');
-        }
-
-        // Jika input tidak valid
         throw new \InvalidArgumentException("Invalid amount format: $value");
     }
-
-
 
     public function generateQr(string $partnerReferenceNo, $amount, string $currency = 'IDR'): array
     {

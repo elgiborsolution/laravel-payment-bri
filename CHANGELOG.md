@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.0.1] - 2026-12-25
+
+### Fixed
+- QRIS amount normalisation rounds half-up to 2 places with bcmath instead of `number_format((float) ...)`, so values like `1.005`, long fractions and large amounts are exact. Output for normal input is unchanged (`10000` → `10000.00`).
+- QRIS amounts that are negative, zero (after rounding) or not plain decimals (e.g. exponent notation) are rejected with `InvalidArgumentException`.
+
 ## [2.0.0] - 2026-12-25
 
 ### Security
