@@ -60,8 +60,9 @@ class BrivaNotificationController extends SnapNotificationController
 
         $dispatch = fn (bool $billVerified) => Event::dispatch(new BrivaPaymentPaid($payload, $this->safeHeaders($request), $reference, $tenant, $billVerified));
 
-        // shortcut: rows before 3.0.0 were keyed by paymentRequestId alone; treat their retries as duplicates. Remove in 4.0.
-        if ($requestId !== '' && BriPaymentNotification::query()->where(['channel' => 'briva', 'tenant_id' => (string) $tenant, 'reference' => $requestId])->exists()) {
+        // shortcut: rows before 3.0.0 were keyed by paymentRequestId alone; treat their retries (same VA) as duplicates. Remove in 5.0.
+        $legacy = $requestId === '' ? null : BriPaymentNotification::query()->where(['channel' => 'briva', 'tenant_id' => (string) $tenant, 'reference' => $requestId])->first();
+        if ($legacy && str_replace(' ', '', (string) data_get($legacy->payload, 'virtualAccountNo', '')) === $va) {
             return $this->reply(200, '00', 'Successful');
         }
 

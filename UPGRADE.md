@@ -2,7 +2,7 @@
 
 ## From 3.x to 4.0
 
-Requires PHP ^8.3, Laravel 12 or 13 and `elgibor-solution/laravel-support` ^1.0 (installed automatically).
+Requires PHP ^8.3, Laravel 12 or 13 and `elgibor-solution/laravel-support` ^1.1 (installed automatically).
 
 Customized removed keys throw `LegacyConfigException` until they are moved: on HTTP requests, in queue workers,
 scheduled commands, `route:cache`/`optimize`/`config:cache` and `migrate`. Only maintenance commands

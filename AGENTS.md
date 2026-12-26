@@ -11,7 +11,7 @@ php artisan migrate
 ```
 
 - Migrations are **publish-only** (the provider does not auto-load them): run `vendor:publish --tag=bri-migrations` then `migrate`, again after every upgrade that adds a migration.
-- Requires PHP ^8.3, Laravel 12/13, `elgibor-solution/laravel-support` ^1.0. The 3.x tag aliases `bri-payments-*` are removed.
+- Requires PHP ^8.3, Laravel 12/13, `elgibor-solution/laravel-support` ^1.1. The 3.x tag aliases `bri-payments-*` are removed.
 - Tables: `bri_clients`, `bri_access_tokens`, `bri_va_payment_logs`, `bri_qris_payment_logs`, `bri_payment_notifications`. Models and the `auth.b2b` middleware use `bri.connection` (null = default; under tenancy set `BRI_DB_CONNECTION` to the central connection). The migrations themselves set **no connection**: under tenancy run them on the central DB with `php artisan migrate --database=<central>`.
 - Create migrations are rerun-safe: `up()` returns early when the table already exists (nothing is dropped).
 - Required env: `BRI_BASE_URL` (no default; `https://partner.api.bri.co.id` or `https://sandbox.partner.api.bri.co.id`), `BRI_CLIENT_ID`, `BRI_CLIENT_SECRET`; QRIS `BRI_SNAP_PARTNER_ID`, `BRI_SNAP_MERCHANT_ID`, `BRI_SNAP_TERMINAL_ID`, `BRI_SNAP_PUBLIC_KEY_PATH` (verifies BRI's token-request signature, path relative to `base_path()`); BRIVA Non-SNAP `BRI_BRIVA_INSTITUTION_CODE`, `BRI_BRIVA_NUMBER`; `BRI_BRIVA_SNAP_PUBLIC_KEY_PATH` (BRI token-request signature on BRIVA).

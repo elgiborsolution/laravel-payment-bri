@@ -6,7 +6,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ### Breaking
 See [UPGRADE.md](UPGRADE.md#from-3x-to-40) for every change with a diff.
-- Requires PHP ^8.3 and `elgibor-solution/laravel-support` ^1.0.
+- Requires PHP ^8.3 and `elgibor-solution/laravel-support` ^1.1.
 - Routes config: the six `qris.*`/`briva.*` endpoint arrays and `signature_helper` moved into
   `routes.{enabled, prefix, webhook_middleware, endpoints}`; routes registered with `PackageRoutes::webhooks()`;
   `auth.b2b` appended in code to every notify and signature-helper route. URLs, names and middleware are unchanged
@@ -17,7 +17,11 @@ See [UPGRADE.md](UPGRADE.md#from-3x-to-40) for every change with a diff.
   gains `?string $tenant` and replaces `QrisPaymentTenantNotified`; `$validSignature` removed everywhere.
   `BrivaPaymentPaid` and `QrisPaymentPaid` implement laravel-support `PaymentReceived` (snapshot getters; QRIS
   reference = `originalReferenceNo`; tenant `''`/`'default'` → null); event properties are readonly.
-- Notifications with a paid amount that has a non-zero digit past two decimals get `400` (was matched at 2 dp).
+  `raw()` is the verified payload without `additionalInfo.passApp`.
+- Notifications with a paid amount that has a non-zero digit past two decimals get `400` (was matched at 2 dp) and log
+  a warning.
+- A BRIVA retry matching a pre-3.0 notification row (keyed by `paymentRequestId` only) is a duplicate only when it is
+  for the same `virtualAccountNo`; this compatibility check is removed in 5.0.
 - `BriValidationException` replaces `InvalidArgumentException` for invalid client input (8 sites); connection
   errors/timeouts throw `BriApiException` instead of `ConnectionException`.
 

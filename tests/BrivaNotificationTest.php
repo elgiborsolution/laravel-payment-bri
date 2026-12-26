@@ -181,12 +181,26 @@ class BrivaNotificationTest extends TestCase
         $bill = $this->bill();
         $bill->update(['status' => 'PAID']);
         // Pre-3.0.0 key format: paymentRequestId only.
-        BriPaymentNotification::create(['channel' => 'briva', 'reference' => 'PAY-1', 'tenant_id' => 't1', 'payload' => []]);
+        BriPaymentNotification::create(['channel' => 'briva', 'reference' => 'PAY-1', 'tenant_id' => 't1', 'payload' => $this->payload('PAY-1')]);
 
         $this->send($this->payload('PAY-1'))->assertOk();
 
         Event::assertNotDispatched(BrivaPaymentPaid::class);
         $this->assertSame(1, BriPaymentNotification::count());
+    }
+
+    public function test_pre_upgrade_row_with_same_request_id_on_another_va_does_not_drop_the_payment(): void
+    {
+        Event::fake([BrivaPaymentPaid::class]);
+        $bill = $this->bill();
+        $other = array_merge($this->payload('PAY-1'), ['customerNo' => '0000000000002', 'virtualAccountNo' => '   777770000000000002']);
+        BriPaymentNotification::create(['channel' => 'briva', 'reference' => 'PAY-1', 'tenant_id' => 't1', 'payload' => $other]);
+
+        $this->send($this->payload('PAY-1'))->assertOk();
+
+        $this->assertSame('PAID', $bill->fresh()->status);
+        Event::assertDispatchedTimes(BrivaPaymentPaid::class, 1);
+        $this->assertSame(2, BriPaymentNotification::count());
     }
 
     public function test_va_lookup_uses_indexed_equality_not_replace(): void

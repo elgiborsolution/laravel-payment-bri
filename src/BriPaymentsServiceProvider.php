@@ -20,6 +20,7 @@ class BriPaymentsServiceProvider extends ServiceProvider
     public function register()
     {
         $this->mergeConfigFrom(__DIR__ . '/../config/bri.php', 'bri');
+        LegacyConfig::installCommand('bri', 'bri:install');
 
         $this->app->singleton(QrisClient::class, fn ($app) =>
             new QrisClient($app['config']->get('bri'))

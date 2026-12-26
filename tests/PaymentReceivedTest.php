@@ -11,6 +11,7 @@ use ESolution\BriPayments\Models\BriVaPaymentLog;
 use ESolution\BriPayments\Testing\BriCallback;
 use ESolution\BriPayments\Testing\BriFake;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 
 /** BRIVA and QRIS paid events implement laravel-support's PaymentReceived with plain, normalized values. */
 class PaymentReceivedTest extends TestCase
@@ -101,6 +102,7 @@ class PaymentReceivedTest extends TestCase
     public function test_amount_with_more_than_two_decimals_is_rejected_before_settling(): void
     {
         BriFake::client();
+        Log::spy();
         $bill = BriQrisPaymentLog::create(['reff_id' => 'INV-2', 'amount' => '10000.00', 'status' => 'WAITING_PAYMENT']);
 
         BriCallback::qrisPaid($bill, ['amount' => ['value' => '10000.001']])->send($this)
@@ -108,6 +110,21 @@ class PaymentReceivedTest extends TestCase
 
         $this->assertSame('WAITING_PAYMENT', $bill->fresh()->status);
         $this->assertCount(0, $this->received);
+        Log::shouldHaveReceived('warning')->withArgs(fn ($message, $context) => str_contains($message, 'more than 2 decimals') && $context['amount'] === '10000.001')->once();
+    }
+
+    public function test_raw_never_carries_pass_app(): void
+    {
+        BriFake::client('t1');
+        $bill = BriVaPaymentLog::create(['tenant_id' => 't1', 'customer_no' => '0000000000001', 'bri_va_number' => '   777770000000000001', 'amount' => '50000', 'status' => 'WAITING_PAYMENT']);
+
+        BriCallback::brivaPaid($bill, ['paymentRequestId' => 'PAY-1', 'additionalInfo' => ['paymentAmount' => '50000.00', 'passApp' => 'SECRET-PASS']])->send($this)->assertOk();
+
+        $this->assertCount(1, $this->received);
+        $raw = $this->received[0]->raw();
+        $this->assertArrayNotHasKey('passApp', $raw['additionalInfo']);
+        $this->assertSame('50000.00', $raw['additionalInfo']['paymentAmount']);
+        $this->assertStringNotContainsString('SECRET-PASS', json_encode($raw));
     }
 
     public function test_removed_events_are_gone(): void

@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\Log;
 
 abstract class SnapNotificationController extends Controller
 {
@@ -37,6 +38,10 @@ abstract class SnapNotificationController extends Controller
             return $this->reply(400, '02', 'Invalid Mandatory Field reference');
         }
         if (! self::isAmount($amount)) {
+            if (($money = SnapNotification::money($amount)) !== null) { // a valid decimal, but finer than 2 decimals
+                Log::warning('[BRI Payment] paid amount has more than 2 decimals, rejected with 400', ['channel' => $channel, 'reference' => $reference, 'amount' => $money]);
+            }
+
             return $this->reply(400, '01', 'Invalid Field Format amount');
         }
 

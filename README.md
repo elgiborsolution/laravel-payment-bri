@@ -46,7 +46,7 @@ It is designed to be production-friendly, with clear signatures, headers, and ti
 - PHP **8.3+**
 - Laravel **12.x or 13.x**
 - `ext-openssl`, `ext-bcmath`
-- `elgibor-solution/laravel-support` ^1.0 (installed automatically)
+- `elgibor-solution/laravel-support` ^1.1 (installed automatically)
 - Network access to BRI sandbox/production endpoints
 
 ---

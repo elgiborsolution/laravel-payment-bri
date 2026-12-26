@@ -79,6 +79,23 @@ class UpgradeTest extends TestCase
         Log::shouldHaveReceived('warning')->once();
     }
 
+    public function test_only_this_packages_install_command_warns_on_old_config(): void
+    {
+        config(['bri.qris.private_key_path' => 'keys/bri.pem']);
+
+        Log::spy();
+        $this->bootProviderAgain(console: true, command: 'bri:install'); // declared in register() via LegacyConfig::installCommand
+        Log::shouldHaveReceived('warning')->once();
+
+        foreach (['bni:install', 'passport:install', 'migrate'] as $command) {
+            try {
+                $this->bootProviderAgain(console: true, command: $command);
+                $this->fail("expected LegacyConfigException in {$command}");
+            } catch (LegacyConfigException) {
+            }
+        }
+    }
+
     public function test_routes_block_without_prefix_fails_route_cache(): void
     {
         config(['bri.routes' => ['endpoints' => []]]);
