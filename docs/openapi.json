@@ -2,13 +2,13 @@
     "info": {
         "description": "Laravel package for Bank BRI payments: QRIS MPM Dynamic (SNAP) + BRIVA Virtual Account (Non-SNAP) with push notification handlers.",
         "title": "elgibor-solution/laravel-payment-bri",
-        "version": "3.x"
+        "version": "4.x"
     },
     "openapi": "3.1.2",
     "paths": {
         "/bri/get-signature": {
             "post": {
-                "description": "Registered only when `bri.signature_helper.enabled` is true (off by default). Requires a B2B access token\nas `Authorization: Bearer <token>` (`auth.b2b` middleware). Signs the raw request body for the given\nendpoint and method with the calling client's secret.",
+                "description": "Registered only when `bri.routes.endpoints.signature_helper.enabled` (`BRI_SIGNATURE_HELPER`) is true (off by default). Requires a B2B access token\nas `Authorization: Bearer <token>` (`auth.b2b` middleware). Signs the raw request body for the given\nendpoint and method with the calling client's secret.",
                 "operationId": "bri.briva.signature",
                 "parameters": [
                     {
@@ -439,7 +439,7 @@
         },
         "/bri/snap/v1.0/transfer-va/notify-payment-intrabank": {
             "post": {
-                "description": "Settles the stored VA bill (matched by `virtualAccountNo`, amount checked against\n`additionalInfo.paymentAmount`) and fires the BRIVA event once per `virtualAccountNo` + `paymentRequestId`.\nRequires the B2B access token from `POST bri/snap/v1.0/access-token/b2b` as `Authorization: Bearer <token>` (`auth.b2b` middleware). `X-SIGNATURE` = base64(HMAC-SHA512(client secret, `METHOD:path:token:sha256(body):X-TIMESTAMP`)).\n\nWebhook: unauthenticated, verified by the `X-SIGNATURE` signature header.",
+                "description": "Settles the stored VA bill (matched by `virtualAccountNo`, amount checked against\n`additionalInfo.paymentAmount`) and fires `BrivaPaymentPaid` once per `virtualAccountNo` + `paymentRequestId`.\nRequires the B2B access token from `POST bri/snap/v1.0/access-token/b2b` as `Authorization: Bearer <token>` (`auth.b2b` middleware). `X-SIGNATURE` = base64(HMAC-SHA512(client secret, `METHOD:path:token:sha256(body):X-TIMESTAMP`)).\n\nWebhook: unauthenticated, verified by the `X-SIGNATURE` signature header.",
                 "operationId": "bri.briva.notify",
                 "parameters": [
                     {
@@ -567,7 +567,7 @@
         },
         "/bri/{tenant}/get-signature": {
             "post": {
-                "description": "Registered only when `bri.signature_helper.enabled` is true (off by default). Requires a B2B access token\nas `Authorization: Bearer <token>` (`auth.b2b` middleware). Signs the raw request body for the given\nendpoint and method with the calling client's secret.",
+                "description": "Registered only when `bri.routes.endpoints.signature_helper.enabled` (`BRI_SIGNATURE_HELPER`) is true (off by default). Requires a B2B access token\nas `Authorization: Bearer <token>` (`auth.b2b` middleware). Signs the raw request body for the given\nendpoint and method with the calling client's secret.",
                 "operationId": "bri.briva.signature-tenant",
                 "parameters": [
                     {
@@ -826,7 +826,7 @@
         },
         "/bri/{tenant}/snap/v1.0/transfer-va/notify-payment-intrabank": {
             "post": {
-                "description": "Settles the stored VA bill (matched by `virtualAccountNo`, amount checked against\n`additionalInfo.paymentAmount`) and fires the BRIVA event once per `virtualAccountNo` + `paymentRequestId`. Scoped to `{tenant}` (client and bill must belong to it).\nRequires the B2B access token from `POST bri/snap/v1.0/access-token/b2b` as `Authorization: Bearer <token>` (`auth.b2b` middleware). `X-SIGNATURE` = base64(HMAC-SHA512(client secret, `METHOD:path:token:sha256(body):X-TIMESTAMP`)).\n\nWebhook: unauthenticated, verified by the `X-SIGNATURE` signature header.",
+                "description": "Settles the stored VA bill (matched by `virtualAccountNo`, amount checked against\n`additionalInfo.paymentAmount`) and fires `BrivaPaymentPaid` once per `virtualAccountNo` + `paymentRequestId`. Scoped to `{tenant}` (client and bill must belong to it).\nRequires the B2B access token from `POST bri/snap/v1.0/access-token/b2b` as `Authorization: Bearer <token>` (`auth.b2b` middleware). `X-SIGNATURE` = base64(HMAC-SHA512(client secret, `METHOD:path:token:sha256(body):X-TIMESTAMP`)).\n\nWebhook: unauthenticated, verified by the `X-SIGNATURE` signature header.",
                 "operationId": "bri.briva.notify_tenant",
                 "parameters": [
                     {

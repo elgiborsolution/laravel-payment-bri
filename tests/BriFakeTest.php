@@ -3,7 +3,7 @@
 namespace ESolution\BriPayments\Tests;
 
 use ESolution\BriPayments\Briva\BrivaSnapClient;
-use ESolution\BriPayments\Events\BrivaPaymentTenantNotified;
+use ESolution\BriPayments\Events\BrivaPaymentPaid;
 use ESolution\BriPayments\Events\QrisPaymentPaid;
 use ESolution\BriPayments\Exceptions\BriApiException;
 use ESolution\BriPayments\Models\BriQrisPaymentLog;
@@ -19,7 +19,7 @@ class BriFakeTest extends TestCase
 {
     public function test_briva_va_created_then_paid_callback_fires_event_once(): void
     {
-        Event::fake([BrivaPaymentTenantNotified::class]);
+        Event::fake([BrivaPaymentPaid::class]);
         $bri = BriFake::fake();
         BriFake::client('t1');
 
@@ -35,7 +35,7 @@ class BriFakeTest extends TestCase
         $callback->send($this)->assertOk(); // BRI retry: duplicate, no side effects
 
         $this->assertSame('PAID', $bill->fresh()->status);
-        Event::assertDispatchedTimes(BrivaPaymentTenantNotified::class, 1);
+        Event::assertDispatchedTimes(BrivaPaymentPaid::class, 1);
     }
 
     public function test_qris_generated_then_paid_callback_fires_qris_payment_paid_once(): void
@@ -78,7 +78,7 @@ class BriFakeTest extends TestCase
 
     public function test_tampered_signature_is_rejected(): void
     {
-        Event::fake([BrivaPaymentTenantNotified::class]);
+        Event::fake([BrivaPaymentPaid::class]);
         BriFake::fake();
         BriFake::client('t1');
         $bill = BriVaPaymentLog::create(['tenant_id' => 't1', 'customer_no' => '0000000000001', 'bri_va_number' => '   777770000000000001', 'amount' => '50000.00', 'status' => 'WAITING_PAYMENT']);
@@ -87,7 +87,7 @@ class BriFakeTest extends TestCase
         $headers['X-SIGNATURE'] = base64_encode(str_repeat('x', 64));
 
         $this->withHeaders($headers)->postJson($uri, json_decode($raw, true))->assertUnauthorized();
-        Event::assertNotDispatched(BrivaPaymentTenantNotified::class);
+        Event::assertNotDispatched(BrivaPaymentPaid::class);
     }
 
     public function test_failed_create_va_keeps_bill_unpaid_and_token_failure_throws(): void

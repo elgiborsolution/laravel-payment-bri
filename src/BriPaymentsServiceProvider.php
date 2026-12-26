@@ -2,6 +2,8 @@
 
 namespace ESolution\BriPayments;
 
+use ElgiborSolution\Support\Config\LegacyConfig;
+use ElgiborSolution\Support\Http\PackageRoutes;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Facades\Route;
 use ESolution\BriPayments\Qris\QrisClient;
@@ -30,76 +32,69 @@ class BriPaymentsServiceProvider extends ServiceProvider
 
     public function boot()
     {
-        // ✅ Register Middleware
+        LegacyConfig::assertAbsent('elgibor-solution/laravel-payment-bri', 'bri', [
+            'qris.notify' => ['moved to routes.endpoints.qris_notify (uri/enabled; middleware = routes.webhook_middleware + auth.b2b)', ['enabled' => true, 'uri' => 'bri/qris/notify', 'middleware' => ['api', 'auth.b2b']]],
+            'qris.notify_tenant' => ['moved to routes.endpoints.qris_notify_tenant', ['enabled' => true, 'uri' => 'bri/{tenant}/snap/v1.1/qr/qr-mpm-notify', 'middleware' => ['api', 'auth.b2b']]],
+            'briva.notify_auth' => ['moved to routes.endpoints.briva_token (middleware = routes.webhook_middleware)', ['enabled' => true, 'uri' => 'bri/snap/v1.0/access-token/b2b', 'middleware' => ['api']]],
+            'briva.notify_tenant_auth' => ['moved to routes.endpoints.briva_token_tenant', ['enabled' => true, 'uri' => 'bri/{tenant}/snap/v1.0/access-token/b2b', 'middleware' => ['api']]],
+            'briva.notify' => ['moved to routes.endpoints.briva_notify', ['enabled' => true, 'uri' => 'bri/snap/v1.0/transfer-va/notify-payment-intrabank', 'middleware' => ['api', 'auth.b2b']]],
+            'briva.notify_tenant' => ['moved to routes.endpoints.briva_notify_tenant', ['enabled' => true, 'uri' => 'bri/{tenant}/snap/v1.0/transfer-va/notify-payment-intrabank', 'middleware' => ['api', 'auth.b2b']]],
+            // `enabled` is not compared: it came from BRI_SIGNATURE_HELPER, which routes.endpoints.signature_helper still reads.
+            'signature_helper.middleware' => ['moved: the helper uses routes.webhook_middleware + auth.b2b; enable it with routes.endpoints.signature_helper.enabled', ['api', 'auth.b2b']],
+            'qris.private_key_path' => 'unused (outbound SNAP signs with common.private_key / common.private_key_path, or bri_clients.private_key); delete',
+        ], [
+            'BRI_SNAP_PRIVATE_KEY_PATH' => 'unused (feeds the removed qris.private_key_path); delete it',
+        ]);
+
         $this->app['router']->aliasMiddleware('auth.b2b', AuthB2BMiddleware::class);
 
-        // Publish tags: bri-config / bri-migrations (standard); bri-payments-* kept as deprecated aliases, removed next major.
         $config = [__DIR__ . '/../config/bri.php' => config_path('bri.php')];
         $this->publishes($config, 'bri-config');
-        $this->publishes($config, 'bri-payments-config');
 
         // Migrations are publish-only (not auto-loaded).
-        $migrations = [__DIR__ . '/../database/migrations/' => database_path('migrations')];
-        $this->publishes($migrations, 'bri-migrations');
-        $this->publishes($migrations, 'bri-payments-migrations');
+        $this->publishes([__DIR__ . '/../database/migrations/' => database_path('migrations')], 'bri-migrations');
 
-        // Signature helper for sandbox testing only; off by default.
-        if (config('bri.signature_helper.enabled', false)) {
-            Route::group(['middleware' => config('bri.signature_helper.middleware', ['api', 'auth.b2b'])], function () {
-                Route::post('bri/get-signature', [AuthTokenB2BController::class, 'getSignature'])
-                    ->name('bri.briva.signature');
-                Route::post('bri/{tenant}/get-signature', [AuthTokenB2BController::class, 'getSignature'])
-                    ->name('bri.briva.signature-tenant');
+        if ($this->app->runningInConsole()) {
+            $this->commands([Console\InstallCommand::class]);
+        }
+
+        $this->registerRoutes();
+    }
+
+    /** Provider callbacks only: webhooks() groups (SNAP formats, never the envelope); auth.b2b is not configurable. */
+    private function registerRoutes(): void
+    {
+        $endpoint = fn (string $name): ?string => config("bri.routes.endpoints.{$name}.enabled", false)
+            ? (string) config("bri.routes.endpoints.{$name}.uri")
+            : null;
+
+        PackageRoutes::webhooks('bri', function () use ($endpoint) {
+            if ($uri = $endpoint('briva_token')) {
+                Route::post($uri, [AuthTokenB2BController::class, 'handle'])->name('bri.briva.notify_auth');
+            }
+            if ($uri = $endpoint('briva_token_tenant')) {
+                Route::post($uri, [AuthTokenB2BController::class, 'handle'])->name('bri.briva.notify_tenant_auth');
+            }
+
+            Route::middleware('auth.b2b')->group(function () use ($endpoint) {
+                if ($uri = $endpoint('signature_helper')) {
+                    Route::post($uri, [AuthTokenB2BController::class, 'getSignature'])->name('bri.briva.signature');
+                    Route::post((string) config('bri.routes.endpoints.signature_helper.tenant_uri'), [AuthTokenB2BController::class, 'getSignature'])
+                        ->name('bri.briva.signature-tenant');
+                }
+                if ($uri = $endpoint('qris_notify')) {
+                    Route::post($uri, [QrisNotificationController::class, 'handle'])->name('bri.qris.notify');
+                }
+                if ($uri = $endpoint('briva_notify')) {
+                    Route::post($uri, [BrivaNotificationController::class, 'handle'])->name('bri.briva.notify');
+                }
+                if ($uri = $endpoint('briva_notify_tenant')) {
+                    Route::post($uri, [BrivaNotificationMultipleTenantController::class, 'handle'])->name('bri.briva.notify_tenant');
+                }
+                if ($uri = $endpoint('qris_notify_tenant')) {
+                    Route::post($uri, [QrisNotificationMultipleTenantController::class, 'handle'])->name('bri.qris.notify_tenant');
+                }
             });
-        }
-
-        // ✅ Notification Auth (No Tenant)
-        $cfgAuth = config('bri.briva.notify_auth');
-        if ($cfgAuth['enabled'] ?? false) {
-            Route::post($cfgAuth['uri'], [AuthTokenB2BController::class, 'handle'])->middleware($cfgAuth['middleware'] ?? ['api'])
-                ->name('bri.briva.notify_auth');
-        }
-
-        // ✅ Notification Auth (With Tenant)
-        $cfgAuthTenant = config('bri.briva.notify_tenant_auth');
-        if ($cfgAuthTenant['enabled'] ?? false) {
-            Route::post($cfgAuthTenant['uri'], [AuthTokenB2BController::class, 'handle'])->middleware($cfgAuthTenant['middleware'] ?? ['api'])
-                ->name('bri.briva.notify_tenant_auth');
-        }
-
-        // ✅ QRIS Notification
-        $cfgQris = config('bri.qris.notify');
-        if ($cfgQris['enabled'] ?? false) {
-            Route::group(['middleware' => $cfgQris['middleware'] ?? ['api', 'auth.b2b']], function () use ($cfgQris) {
-                Route::post($cfgQris['uri'], [QrisNotificationController::class, 'handle'])
-                    ->name('bri.qris.notify');
-            });
-        }
-
-        // ✅ BRIVA Notification (Single Tenant)
-        $cfgBriva = config('bri.briva.notify');
-        if ($cfgBriva['enabled'] ?? false) {
-            Route::group(['middleware' => $cfgBriva['middleware'] ?? ['api', 'auth.b2b']], function () use ($cfgBriva) {
-                Route::post($cfgBriva['uri'], [BrivaNotificationController::class, 'handle'])
-                    ->name('bri.briva.notify');
-            });
-        }
-
-        // ✅ BRIVA Notification (Multiple Tenant)
-        $cfgBrivaTenant = config('bri.briva.notify_tenant');
-        if ($cfgBrivaTenant['enabled'] ?? false) {
-            Route::group(['middleware' => $cfgBrivaTenant['middleware'] ?? ['api', 'auth.b2b']], function () use ($cfgBrivaTenant) {
-                Route::post($cfgBrivaTenant['uri'], [BrivaNotificationMultipleTenantController::class, 'handle'])
-                    ->name('bri.briva.notify_tenant');
-            });
-        }
-        
-        $cfgQrisTenant = config('bri.qris.notify_tenant');
-        if (($cfgQrisTenant['enabled'] ?? false) === true) {
-            Route::group([ 'middleware' => $cfgQrisTenant['middleware'] ?? ['api', 'auth.b2b'] ], function() use ($cfgQrisTenant) {
-                Route::post($cfgQrisTenant['uri'], [QrisNotificationMultipleTenantController::class, 'handle'])
-                ->name('bri.qris.notify_tenant');
-            });
-        }
+        });
     }
 }

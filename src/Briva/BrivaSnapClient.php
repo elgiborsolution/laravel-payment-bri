@@ -9,7 +9,7 @@ use ESolution\BriPayments\Support\HttpClient;
 use ESolution\BriPayments\Support\SnapSignature;
 use ESolution\BriPayments\Support\BriConfig;
 use ESolution\BriPayments\Models\BriVaPaymentLog;
-use InvalidArgumentException;
+use ESolution\BriPayments\Exceptions\BriValidationException;
 use Illuminate\Support\Facades\Cache;
 use Carbon\Carbon;
 
@@ -128,7 +128,7 @@ class BrivaSnapClient
      private function getCustomerNoFromVa(string $partnerId, string $va): string
     {
         if (!str_starts_with($va, $partnerId)) {
-            throw new InvalidArgumentException("VA ($va) tidak diawali partner_id ($partnerId)");
+            throw new BriValidationException("VA ($va) tidak diawali partner_id ($partnerId)");
         }
 
         return substr($va, strlen($partnerId));
@@ -138,7 +138,7 @@ class BrivaSnapClient
     {
         // Validate null or empty value
         if ($timestamp === null || trim($timestamp) === '') {
-            throw new InvalidArgumentException("Timestamp cannot be null or empty.");
+            throw new BriValidationException("Timestamp cannot be null or empty.");
         }
 
         $format = 'Y-m-d\TH:i:sP';
@@ -152,7 +152,7 @@ class BrivaSnapClient
             // Generate a dynamic example for proper format reference
             $example = Carbon::now()->format($format);
 
-            throw new InvalidArgumentException(
+            throw new BriValidationException(
                 "Invalid timestamp format. Expected: {$format}. Example: {$example}"
             );
         }
@@ -161,7 +161,7 @@ class BrivaSnapClient
         $minAllowed = Carbon::now()->addMinutes(15);
 
         if ($dt->lt($minAllowed)) {
-            throw new InvalidArgumentException(
+            throw new BriValidationException(
                 "Timestamp must be at least 15 minutes in the future. Minimum allowed: " .
                 $minAllowed->format($format)
             );
@@ -313,7 +313,7 @@ class BrivaSnapClient
         // Validate status value
         // Only "N" (Not Paid) or "Y" (Paid) are allowed
         if (!in_array($status, ['N', 'Y'], true)) {
-            throw new \InvalidArgumentException('Invalid status value. Only "N" or "Y" are allowed.');
+            throw new BriValidationException('Invalid status value. Only "N" or "Y" are allowed.');
         }
 
         // Clean VA input (remove spaces)
@@ -442,7 +442,7 @@ class BrivaSnapClient
         // Strict regex: 4 digit tahun, 2 digit bulan, 2 digit hari
         if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
             $example = date('Y-m-d');
-            throw new InvalidArgumentException(
+            throw new BriValidationException(
                 "Invalid date format. Expected: YYYY-MM-DD. Example: {$example}"
             );
         }
@@ -452,7 +452,7 @@ class BrivaSnapClient
 
         // Check valid calendar date
         if (! checkdate((int)$month, (int)$day, (int)$year)) {
-            throw new InvalidArgumentException("Invalid date value: {$date}");
+            throw new BriValidationException("Invalid date value: {$date}");
         }
 
         $token = $this->getToken();

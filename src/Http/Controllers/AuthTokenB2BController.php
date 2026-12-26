@@ -154,7 +154,7 @@ class AuthTokenB2BController extends Controller
     /**
      * Generate a SNAP request signature (sandbox helper).
      *
-     * Registered only when `bri.signature_helper.enabled` is true (off by default). Requires a B2B access token
+     * Registered only when `bri.routes.endpoints.signature_helper.enabled` (`BRI_SIGNATURE_HELPER`) is true (off by default). Requires a B2B access token
      * as `Authorization: Bearer <token>` (`auth.b2b` middleware). Signs the raw request body for the given
      * endpoint and method with the calling client's secret.
      */

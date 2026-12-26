@@ -173,10 +173,10 @@ class SnapNotification
         if (is_int($value)) {
             $value = (string) $value;
         } elseif (is_float($value)) {
-            if (! is_finite($value) || $value < 0 || $value >= 1e13 || round($value, 2) !== $value) {
+            if (! is_finite($value) || $value < 0 || $value >= 1e13 || round($value, 2) !== $value) { // money-lint: ignore exact-float check of a JSON number input (rejects any float that is not exact at 2 decimals)
                 return null;
             }
-            $value = number_format($value, 2, '.', '');
+            $value = number_format($value, 2, '.', ''); // money-lint: ignore exact float (checked above) to its decimal string
         }
 
         return is_string($value) && preg_match('/^\d+(\.\d+)?$/', $value) ? $value : null;

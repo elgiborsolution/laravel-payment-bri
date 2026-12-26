@@ -7,14 +7,11 @@ use Illuminate\Support\ServiceProvider;
 
 class PublishTagsTest extends TestCase
 {
-    public function test_standard_tags_publish_the_same_paths_as_the_deprecated_ones(): void
+    public function test_standard_tags_publish_and_the_3x_aliases_are_gone(): void
     {
         foreach (['config', 'migrations'] as $kind) {
-            $standard = ServiceProvider::pathsToPublish(BriPaymentsServiceProvider::class, "bri-{$kind}");
-            $legacy = ServiceProvider::pathsToPublish(BriPaymentsServiceProvider::class, "bri-payments-{$kind}");
-
-            $this->assertNotEmpty($standard, "bri-{$kind} publishes nothing");
-            $this->assertSame($legacy, $standard);
+            $this->assertNotEmpty(ServiceProvider::pathsToPublish(BriPaymentsServiceProvider::class, "bri-{$kind}"), "bri-{$kind} publishes nothing");
+            $this->assertSame([], ServiceProvider::pathsToPublish(BriPaymentsServiceProvider::class, "bri-payments-{$kind}"));
         }
     }
 }

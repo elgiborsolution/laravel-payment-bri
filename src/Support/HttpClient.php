@@ -2,6 +2,7 @@
 
 namespace ESolution\BriPayments\Support;
 
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use ESolution\BriPayments\Exceptions\BriApiException;
 use ESolution\BriPayments\Exceptions\BriConfigException;
@@ -36,7 +37,11 @@ class HttpClient
             'Content-Type' => $contentType
         ]))->connectTimeout(10)->timeout($timeout);
 
-        $resp = $req->send('DELETE', $base . $url, ['body' => $body]);
+        try {
+            $resp = $req->send('DELETE', $base . $url, ['body' => $body]);
+        } catch (ConnectionException $e) {
+            throw new BriApiException('BRI connection failed: ' . $e->getMessage(), 0, $e);
+        }
 
         if (!$resp->successful()) {
             throw new BriApiException('BRI request failed: ' . $resp->status() . ' ' . $resp->body());
@@ -64,7 +69,11 @@ class HttpClient
             $req = $req->acceptJson();
         }
 
-        $resp = $req->{$method}($base . $url, $body ?? []);
+        try {
+            $resp = $req->{$method}($base . $url, $body ?? []);
+        } catch (ConnectionException $e) {
+            throw new BriApiException('BRI connection failed: ' . $e->getMessage(), 0, $e);
+        }
 
         // if (!$resp->successful()) {
         //     throw new BriApiException('BRI request failed: ' . $resp->status() . ' ' . $resp->body());

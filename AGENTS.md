@@ -6,17 +6,16 @@ Laravel package for Bank BRI: QRIS MPM Dynamic (SNAP) and BRIVA virtual accounts
 
 ```bash
 composer require elgibor-solution/laravel-payment-bri
-php artisan vendor:publish --tag=bri-config        # config/bri.php
-php artisan vendor:publish --tag=bri-migrations    # REQUIRED: migrations are publish-only
+php artisan bri:install   # publishes bri-config + bri-migrations (REQUIRED: migrations are publish-only); --force overwrites
 php artisan migrate
 ```
 
 - Migrations are **publish-only** (the provider does not auto-load them): run `vendor:publish --tag=bri-migrations` then `migrate`, again after every upgrade that adds a migration.
-- `bri-payments-config` / `bri-payments-migrations` still work: deprecated aliases of the tags above, removed in the next major.
+- Requires PHP ^8.3, Laravel 12/13, `elgibor-solution/laravel-support` ^1.0. The 3.x tag aliases `bri-payments-*` are removed.
 - Tables: `bri_clients`, `bri_access_tokens`, `bri_va_payment_logs`, `bri_qris_payment_logs`, `bri_payment_notifications`. Models and the `auth.b2b` middleware use `bri.connection` (null = default; under tenancy set `BRI_DB_CONNECTION` to the central connection). The migrations themselves set **no connection**: under tenancy run them on the central DB with `php artisan migrate --database=<central>`.
 - Create migrations are rerun-safe: `up()` returns early when the table already exists (nothing is dropped).
 - Required env: `BRI_BASE_URL` (no default; `https://partner.api.bri.co.id` or `https://sandbox.partner.api.bri.co.id`), `BRI_CLIENT_ID`, `BRI_CLIENT_SECRET`; QRIS `BRI_SNAP_PARTNER_ID`, `BRI_SNAP_MERCHANT_ID`, `BRI_SNAP_TERMINAL_ID`, `BRI_SNAP_PUBLIC_KEY_PATH` (verifies BRI's token-request signature, path relative to `base_path()`); BRIVA Non-SNAP `BRI_BRIVA_INSTITUTION_CODE`, `BRI_BRIVA_NUMBER`; `BRI_BRIVA_SNAP_PUBLIC_KEY_PATH` (BRI token-request signature on BRIVA).
-- **SNAP private key (outbound B2B token signing)**: `SnapSignature` reads `common.private_key` (PEM string) or else `common.private_key_path` (relative to `base_path()`), and falls back to `base_path('/private.key.pem')`. Neither key is in the shipped config and no env var maps to them: set `bri.common.private_key(_path)` in your published `config/bri.php`, or use a `bri_clients.private_key` row (tenant clients). `BRI_SNAP_PRIVATE_KEY_PATH` maps to `bri.qris.private_key_path`, which **nothing reads**.
+- **SNAP private key (outbound B2B token signing)**: `SnapSignature` reads `common.private_key` (PEM string) or else `common.private_key_path` (relative to `base_path()`), and falls back to `base_path('/private.key.pem')`. Neither key is in the shipped config and no env var maps to them: set `bri.common.private_key(_path)` in your published `config/bri.php`, or use a `bri_clients.private_key` row (tenant clients). The never-read `bri.qris.private_key_path` / `BRI_SNAP_PRIVATE_KEY_PATH` were removed in 4.0 (set = `LegacyConfigException`).
 - **BRIVA SNAP** (`BrivaSnapClient`) needs `briva.partner_service_id`, `briva.partner_id`, `briva.channel_id`, which only come from a `bri_clients` row (`briva_partner_service_id`, `briva_partner_id`, `briva_channel_id`) via `BriConfig::for($tenant)`. There is no env/config fallback: create a `bri_clients` row for the tenant (or `default`) before using it.
 - BRIVA SNAP customer numbers use `Cache::increment`: use a shared atomic cache store (redis, memcached, database) with several workers.
 
@@ -30,9 +29,10 @@ php artisan migrate
 - `ESolution\BriPayments\Support\SnapNotification` — `verify()`, `settle()`, `money()`, `sameAmount()` used by the notification controllers.
 - Middleware alias `auth.b2b` (`AuthB2BMiddleware`): validates the hashed B2B bearer token and puts the client row in `$request->attributes->get('bri_client')`.
 - Models: `BriClient`, `BriVaPaymentLog`, `BriQrisPaymentLog`, `BriPaymentNotification`.
-- Exceptions: `BriException` (base, `RuntimeException`), `BriApiException`, `BriConfigException`.
+- Exceptions (all extend `BriException`, a `RuntimeException`): `BriApiException` (BRI API errors + connection errors/timeouts, previous = `ConnectionException`), `BriValidationException` (invalid client input), `BriConfigException`. `src/Testing` throws `LogicException`/`InvalidArgumentException`.
+- Command: `php artisan bri:install {--force}` — publishes `bri-config` + `bri-migrations`, prints next steps.
 
-### Routes (provider-facing; paths/middleware/enabled configurable under `bri.qris.*` / `bri.briva.*`)
+### Routes (provider-facing, `PackageRoutes::webhooks('bri')`: `bri.routes.{enabled, prefix, webhook_middleware, endpoints.<name>.{enabled, uri}}`; `auth.b2b` appended in code to notify + helper routes; bodies are BRI SNAP formats, never the envelope)
 
 | Method | Path (default) | Ability | Purpose |
 |---|---|---|---|
@@ -54,10 +54,11 @@ Full request/response schemas: `docs/openapi.json` (OpenAPI 3.1).
 | `base_url` | BRI API host, required |
 | `signature_tolerance` | Max inbound `X-TIMESTAMP` skew in seconds (default 300) |
 | `require_stored_bill` | Reject paid notifications without a stored VA/QR log (default true; false = no amount check) |
-| `signature_helper` | `enabled`, `middleware` for the sandbox-only signature routes |
+| `routes` | `enabled`, `prefix`, `webhook_middleware`, `endpoints` (`briva_token`, `briva_token_tenant`, `briva_notify`, `briva_notify_tenant`, `qris_notify`, `qris_notify_tenant` = `[enabled, uri]`; `signature_helper` = `[enabled (BRI_SIGNATURE_HELPER), uri, tenant_uri]`) |
+| `removed_env` | Internal: removed env vars still set (LegacyConfig) |
 | `common` | `client_id`, `client_secret` |
-| `qris` | Partner/channel/merchant/terminal ids, key paths, timeout, `notify` / `notify_tenant` route config |
-| `briva` | Institution code, BRIVA number, public key path, timeout, `notify_auth` / `notify_tenant_auth` / `notify` / `notify_tenant` route config |
+| `qris` | Partner/channel/merchant/terminal ids, public key path, timeout |
+| `briva` | Institution code, BRIVA number, public key path, timeout |
 
 ## Permissions
 
@@ -67,13 +68,13 @@ None. All routes are provider-facing and authenticated by B2B token + signature;
 
 | Event | When | Payload |
 |---|---|---|
-| `BrivaPaymentNotified` | Verified, first-time, amount-matching BRIVA payment (bill marked `PAID`), after commit | `array $payload` (BRI notify body: `virtualAccountNo`, `paymentRequestId`, `additionalInfo.paymentAmount`, ...), `array $headers` (no `Authorization`), `bool $validSignature` (always true) |
-| `BrivaPaymentTenantNotified` | Same, tenant route | same + `string $tenant` |
-| `QrisPaymentNotified` | (a) verified `latestTransactionStatus` `00`, first-time, after commit, right after `QrisPaymentPaid` (normally the stored bill amount-matched and is marked `PAID`; with `require_stored_bill=false` and no stored bill, no amount check); (b) **also** any verified notify whose status is missing or not `00` (nothing marked paid, not de-duplicated) | `array $payload` (`originalReferenceNo`, `originalPartnerReferenceNo`, `latestTransactionStatus`, `amount.value`, ...), `$headers`, `$validSignature` |
-| `QrisPaymentTenantNotified` | Same, tenant route | same + `string $tenant` |
-| `QrisPaymentPaid` | Verified `latestTransactionStatus` `00`, first-time, after commit, once, dispatched **before** `QrisPaymentNotified`/`TenantNotified`; single-tenant and tenant routes. Normally the stored bill amount-matched and is marked `PAID`; with `require_stored_bill=false` and no stored bill it fires without an amount check (`billVerified` false) | `array $payload`, `array $headers`, `?string $tenant` (null = single-tenant route), `bool $billVerified` |
+| `BrivaPaymentPaid` implements `PaymentReceived` | Verified, first-time BRIVA payment (bill amount-matched and marked `PAID`; or no stored bill with `require_stored_bill=false`), after commit, once; single-tenant and tenant routes (replaces 3.x `BrivaPaymentNotified`/`BrivaPaymentTenantNotified`) | `array $payload` (BRI notify body), `array $headers` (no `Authorization`), `string $reference` (`{va}:{paymentRequestId or X-EXTERNAL-ID}`), `?string $tenant`, `bool $billVerified` |
+| `QrisPaymentPaid` implements `PaymentReceived` | Verified `latestTransactionStatus` `00`, first-time, after commit, once, dispatched **before** `QrisPaymentNotified`; single-tenant and tenant routes; `billVerified` false only with `require_stored_bill=false` and no stored bill | `array $payload`, `array $headers`, `?string $tenant` (null = single-tenant route), `bool $billVerified` |
+| `QrisPaymentNotified` | (a) verified `00`, first-time, right after `QrisPaymentPaid`; (b) **also** any verified notify whose status is missing or not `00` (nothing marked paid, not de-duplicated); both routes (replaces 3.x `QrisPaymentTenantNotified`) | `array $payload`, `array $headers`, `?string $tenant`; `isPaid()` |
 
-**Paid events:** `BrivaPaymentNotified` / `BrivaPaymentTenantNotified` (BRIVA notify has no status; they fire only for a settled payment) and `QrisPaymentPaid`. `QrisPaymentNotified` / `QrisPaymentTenantNotified` are notification events: `$event->isPaid()` is true only for `latestTransactionStatus` `00`; never treat them as paid without that check.
+`PaymentReceived` getters (snapshot, built right after commit): `provider()` `bri`, `channel()` `va`/`qris`, `reference()` (BRIVA `$reference`, QRIS `originalReferenceNo`), `amount()` (`Amount::normalize` of `additionalInfo.paymentAmount` / `amount.value`), `currency()` (QRIS `amount.currency`, BRIVA `IDR`), `paidAt()` (`trxDateTime` / `transactionDate`, else settle time), `tenant()` (null for null/`''`/`default`), `verified()` (= `billVerified`), `raw()`, `idempotencyKey()`. No `$validSignature` anywhere (removed in 4.0).
+
+**Paid events:** `BrivaPaymentPaid` and `QrisPaymentPaid` (or `PaymentReceived` for every bank). `QrisPaymentNotified` is a notification event: `$event->isPaid()` is true only for `latestTransactionStatus` `00`; never treat it as paid without that check. Laravel matches listeners by class/interface: listeners on removed classes never fire.
 
 **Listener failures:** paid events are fired once, after the idempotency row is committed. If a synchronous listener throws, BRI gets an error but a retry is a duplicate, so the event is **not fired again**. Use queued listeners (`ShouldQueue`) for fulfilment/journals.
 
@@ -86,7 +87,7 @@ None. All routes are provider-facing and authenticated by B2B token + signature;
 
 ### Accounting journals (app responsibility)
 
-There is no payment-to-accounting bridge package (company decision). Apps write their own journals in a listener on the paid events above, keyed on the payment request id (BRIVA `str_replace(' ', '', virtualAccountNo) . ':' . paymentRequestId`, using the `X-EXTERNAL-ID` header from `$event->headers` when `paymentRequestId` is absent; QRIS `originalPartnerReferenceNo`), e.g. a unique journal reference, so a replay can never post twice. Use amounts as decimal strings with bcmath.
+There is no payment-to-accounting bridge package (company decision). Apps write their own journals in a (queued) listener on `PaymentReceived`, keyed on `$payment->idempotencyKey()` (unique journal key), so a replay can never post twice. Use `$payment->amount()` (decimal string, two decimals) with bcmath.
 
 ## Testing in apps
 
@@ -112,11 +113,14 @@ Fakes ship in `src/Testing/` (never active unless called; `BriFake::fake()` / `c
 - Released migrations are immutable: schema changes get a new, rerun-safe migration. Create migrations guard with `Schema::hasTable` and never drop in `up()`.
 - `QrisPaymentPaid` fires only for a settled `00` payment, once; `QrisPaymentNotified` keeps firing for every verified notification.
 - Signature helper routes stay opt-in (`BRI_SIGNATURE_HELPER`), never in production.
+- PaymentReceived: fired once per first-time settlement, after commit; getters are plain values captured when the event is built; amounts validated with `Amount::normalize()` before settling (400 otherwise); `idempotencyKey()` format `bri:{channel}:{tenant}:{reference}` is frozen (apps store it).
+- Callback responses stay BRI SNAP formats (`webhooks()` routes) in both envelope modes (golden test `tests/LegacyResponsesTest.php`).
+- Outbound SNAP signing (`SnapSignature`) is unchanged by design; do not alter its HMAC encoding without an owner decision.
 
 ## Working on this repo
 
-- `composer install`, then `composer test` (PHPUnit + Orchestra Testbench), `composer validate --strict`, `composer audit`.
+- `composer install`, then `composer test` (PHPUnit + Orchestra Testbench), `composer validate --strict`, `composer audit`, `composer analyse` (PHPStan level 5 + `phpstan-baseline.neon`; fix new findings, don't baseline them), `vendor/bin/esol-lint readme README.md`, `vendor/bin/esol-lint money src`.
 - `composer openapi` regenerates `docs/openapi.json` (dedoc/scramble via Testbench, `tools/openapi.php`); `composer openapi:check` fails if it is stale (CI, PHP 8.4/Laravel 13 cell). Rerun after changing routes, controllers, validation rules or models.
-- Tests in `tests/` (base `tests/TestCase.php`).
-- CI (`.github/workflows/ci.yml`): PHP 8.3 / Laravel 12 and PHP 8.4 / Laravel 13.
-- Versioning: SemVer, tags without prefix (e.g. `3.0.0`). Every change gets a `CHANGELOG.md` entry. Breaking change = next major + README "Upgrading".
+- Tests in `tests/` (base `tests/TestCase.php`); `LegacyResponsesTest` (golden callback bodies, `tests/Fixtures/legacy`), `PaymentReceivedTest`, `UpgradeTest`, `ExceptionsTest`.
+- CI (`.github/workflows/ci.yml`): PHP 8.3/8.4 × Laravel 12/13; OpenAPI check, PHPStan and both lints in the 8.4/13 cell.
+- Versioning: SemVer, tags without prefix (e.g. `3.0.0`). Every change gets a `CHANGELOG.md` entry. Breaking change = next major + `UPGRADE.md` section.

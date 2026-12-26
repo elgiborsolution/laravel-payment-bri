@@ -34,17 +34,18 @@ require $root.'/vendor/autoload.php';
 // ---- KNOBS (package-specific) ---------------------------------------------------------------
 $knobs = [
     // Service providers to boot (null = composer.json extra.laravel.providers).
-    'providers' => null,
+    // laravel-support first: PackageRoutes (+ its Scramble extension).
+    'providers' => [ElgiborSolution\Support\SupportServiceProvider::class, ESolution\BriPayments\BriPaymentsServiceProvider::class],
     // Config set before the provider boots: turn on every conditionally registered route and use
     // the production default middleware, so the spec describes the full, secure surface.
     'config' => [
-        'bri.signature_helper.enabled' => true,
-        'bri.qris.notify.enabled' => true,
-        'bri.qris.notify_tenant.enabled' => true,
-        'bri.briva.notify_auth.enabled' => true,
-        'bri.briva.notify_tenant_auth.enabled' => true,
-        'bri.briva.notify.enabled' => true,
-        'bri.briva.notify_tenant.enabled' => true,
+        'bri.routes.endpoints.signature_helper.enabled' => true,
+        'bri.routes.endpoints.qris_notify.enabled' => true,
+        'bri.routes.endpoints.qris_notify_tenant.enabled' => true,
+        'bri.routes.endpoints.briva_token.enabled' => true,
+        'bri.routes.endpoints.briva_token_tenant.enabled' => true,
+        'bri.routes.endpoints.briva_notify.enabled' => true,
+        'bri.routes.endpoints.briva_notify_tenant.enabled' => true,
     ],
     // Extra URI prefixes to document (closure routes / controllers outside the package namespace).
     'paths' => [],

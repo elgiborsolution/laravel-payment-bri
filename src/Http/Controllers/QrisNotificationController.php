@@ -6,7 +6,6 @@ use Dedoc\Scramble\Attributes\HeaderParameter;
 use Dedoc\Scramble\Attributes\Response;
 use ESolution\BriPayments\Events\QrisPaymentNotified;
 use ESolution\BriPayments\Events\QrisPaymentPaid;
-use ESolution\BriPayments\Events\QrisPaymentTenantNotified;
 use ESolution\BriPayments\Models\BriQrisPaymentLog;
 use ESolution\BriPayments\Support\SnapNotification;
 use Illuminate\Http\JsonResponse;
@@ -61,9 +60,7 @@ class QrisNotificationController extends SnapNotificationController
         }
 
         $payload = $request->all();
-        $dispatch = fn () => Event::dispatch($tenant === null
-            ? new QrisPaymentNotified($payload, $this->safeHeaders($request), true)
-            : new QrisPaymentTenantNotified($payload, $this->safeHeaders($request), true, $tenant));
+        $dispatch = fn () => Event::dispatch(new QrisPaymentNotified($payload, $this->safeHeaders($request), $tenant));
         $okExtra = ['additionalInfo' => $payload['additionalInfo'] ?? []];
 
         // Only an explicit '00' is a payment; other or missing statuses are forwarded, nothing is marked paid.

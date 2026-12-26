@@ -14,7 +14,7 @@ class BrivaNotificationMultipleTenantController extends BrivaNotificationControl
      * Receive a BRIVA payment notification from BRI for a tenant.
      *
      * Settles the stored VA bill (matched by `virtualAccountNo`, amount checked against
-     * `additionalInfo.paymentAmount`) and fires the BRIVA event once per `virtualAccountNo` + `paymentRequestId`. Scoped to `{tenant}` (client and bill must belong to it).
+     * `additionalInfo.paymentAmount`) and fires `BrivaPaymentPaid` once per `virtualAccountNo` + `paymentRequestId`. Scoped to `{tenant}` (client and bill must belong to it).
      * Requires the B2B access token from `POST bri/snap/v1.0/access-token/b2b` as `Authorization: Bearer <token>` (`auth.b2b` middleware). `X-SIGNATURE` = base64(HMAC-SHA512(client secret, `METHOD:path:token:sha256(body):X-TIMESTAMP`)).
      */
     #[HeaderParameter('X-TIMESTAMP', 'ISO 8601 timestamp used in the signature; must be within the freshness window.', required: true)]

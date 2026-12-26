@@ -4,8 +4,8 @@ namespace ESolution\BriPayments\Tests;
 
 use ESolution\BriPayments\Events\QrisPaymentNotified;
 use ESolution\BriPayments\Events\QrisPaymentPaid;
-use ESolution\BriPayments\Events\QrisPaymentTenantNotified;
 use ESolution\BriPayments\Models\BriQrisPaymentLog;
+use ESolution\BriPayments\Http\Middleware\AuthB2BMiddleware;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 
@@ -13,12 +13,11 @@ class QrisNotificationTest extends TestCase
 {
     private const PATH = '/bri/qris/notify';
 
-    protected function defineEnvironment($app): void
+    protected function setUp(): void
     {
-        parent::defineEnvironment($app);
-        // Signature check must hold on its own, independent of the B2B token middleware.
-        $app['config']->set('bri.qris.notify.middleware', ['api']);
-        $app['config']->set('bri.qris.notify_tenant.middleware', ['api']);
+        parent::setUp();
+        // auth.b2b is appended in code; the signature check must hold on its own, so skip the token middleware here.
+        $this->withoutMiddleware(AuthB2BMiddleware::class);
     }
 
     private function payload(string $ref = 'BRI-REF-1', string $amount = '10000.00'): array
@@ -129,7 +128,7 @@ class QrisNotificationTest extends TestCase
 
     public function test_tenant_route_uses_tenant_secret(): void
     {
-        Event::fake([QrisPaymentTenantNotified::class]);
+        Event::fake([QrisPaymentNotified::class]);
         $this->issueToken('t1'); // creates bri_clients row for tenant t1 with secret SECRET.'t1'
         $bill = $this->bill('t1');
         $body = $this->payload();
@@ -140,7 +139,7 @@ class QrisNotificationTest extends TestCase
             ->assertOk();
 
         $this->assertSame('PAID', $bill->fresh()->status);
-        Event::assertDispatchedTimes(QrisPaymentTenantNotified::class, 1);
+        Event::assertDispatchedTimes(QrisPaymentNotified::class, 1);
     }
 
     public function test_numeric_json_amount_is_accepted(): void
@@ -220,7 +219,7 @@ class QrisNotificationTest extends TestCase
 
     public function test_tenant_success_fires_paid_event_with_tenant(): void
     {
-        Event::fake([QrisPaymentTenantNotified::class, QrisPaymentPaid::class]);
+        Event::fake([QrisPaymentNotified::class, QrisPaymentPaid::class]);
         $this->issueToken('t1');
         $this->bill('t1');
         $body = $this->payload();
@@ -230,7 +229,7 @@ class QrisNotificationTest extends TestCase
 
         Event::assertDispatchedTimes(QrisPaymentPaid::class, 1);
         Event::assertDispatched(QrisPaymentPaid::class, fn ($e) => $e->tenant === 't1');
-        Event::assertDispatched(QrisPaymentTenantNotified::class, fn ($e) => $e->isPaid() === true);
+        Event::assertDispatched(QrisPaymentNotified::class, fn ($e) => $e->isPaid() === true && $e->tenant === 't1');
     }
 
     public function test_paid_event_fires_even_if_a_legacy_notified_listener_throws(): void

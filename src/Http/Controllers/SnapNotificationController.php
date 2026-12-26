@@ -2,6 +2,7 @@
 
 namespace ESolution\BriPayments\Http\Controllers;
 
+use ElgiborSolution\Support\Payments\Amount;
 use ESolution\BriPayments\Support\SnapNotification;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -35,7 +36,7 @@ abstract class SnapNotificationController extends Controller
         if ($reference === '') {
             return $this->reply(400, '02', 'Invalid Mandatory Field reference');
         }
-        if (SnapNotification::money($amount) === null) {
+        if (! self::isAmount($amount)) {
             return $this->reply(400, '01', 'Invalid Field Format amount');
         }
 
@@ -52,6 +53,17 @@ abstract class SnapNotificationController extends Controller
                 return $this->reply(200, '00', 'Successful', $okExtra);
             })(),
         };
+    }
+
+    /** A decimal SnapNotification::money() accepts and PaymentReceived can carry (no non-zero digit past 2 decimals). */
+    private static function isAmount(mixed $amount): bool
+    {
+        $money = SnapNotification::money($amount);
+        try {
+            return $money !== null && Amount::normalize($money) !== '';
+        } catch (\InvalidArgumentException) {
+            return false;
+        }
     }
 
     /** Headers handed to listeners; the bearer token is never passed on. */
