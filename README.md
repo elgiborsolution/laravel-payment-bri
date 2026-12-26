@@ -27,6 +27,7 @@ It is designed to be production-friendly, with clear signatures, headers, and ti
   - [QRIS Notification](#qris-notification)
   - [BRIVA Push Notification](#briva-push-notification)
 - [Examples](#examples)
+- [Testing](#testing)
 - [Testing Tips (Postman/cURL)](#testing-tips-postmancurl)
 - [Production Notes & Security](#production-notes--security)
 - [Versioning](#versioning)
@@ -359,6 +360,39 @@ class VaController
     }
 }
 ```
+
+---
+
+## Testing
+
+`ESolution\BriPayments\Testing\BriFake` fakes the BRI API with `Http::fake` (only the `bri.base_url` host;
+your own `Http::fake` stubs keep working) and writes generated test keys/secret into `config('bri')`, so the real
+clients, signing, logs and events run. `BriCallback` builds BRI's inbound requests signed exactly as the package
+verifies them (B2B token request + notification). The fake checks the package's outbound signatures (401 on
+mismatch), defaults `bri.base_url` to `https://bri.test` when unset, answers `qris.query` as pending (`03`) until
+`$bri->markQrisPaid($referenceNo)`, and refuses to run unless `APP_ENV=testing`.
+
+```php
+use ESolution\BriPayments\Testing\{BriFake, BriCallback};
+
+public function test_paid_va_marks_order_paid(): void
+{
+    $bri = BriFake::fake();                      // or ->failNext('va.create', 500)
+    BriFake::client('t1');                       // bri_clients row with the fake keys
+    (new BrivaSnapClient('t1'))->createVa(['virtualAccountName' => 'Budi', 'trxId' => 'INV-1'], '50000.00');
+    $bri->assertVaCreated(fn ($body) => $body['trxId'] === 'INV-1');
+
+    $bill = BriVaPaymentLog::where('reff_id', 'INV-1')->first();
+    BriCallback::brivaPaid($bill)->send($this)->assertOk();   // gets a B2B token, then posts the signed notify
+    $this->assertSame('PAID', $bill->fresh()->status);
+}
+```
+
+- `BriCallback::qrisPaid($qrisLog)`, `->with(['amount' => ['value' => '1.00']])` (mismatch) or
+  `->with(['latestTransactionStatus' => '06'])` (not paid); resend the same builder to test a duplicate.
+- `->toRequest()` returns `[method, uri, rawBody, headers]` (token inserted into `bri_access_tokens` directly).
+- Endpoint names for `failNext()` / `assertSent()`: `token`, `qris.generate`, `qris.query`, `va.create`,
+  `va.update`, `va.update-status`, `va.inquiry`, `va.delete`, `va.status`, `va.report`, `briva.token`, `briva`.
 
 ---
 
