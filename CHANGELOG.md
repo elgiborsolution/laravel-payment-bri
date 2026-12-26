@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [3.2.0] - 2026-12-26
+
+### Added
+- `QrisPaymentPaid` event (`payload`, `headers`, `?string $tenant`): fired once per verified, first-time,
+  amount-matching QRIS payment (`latestTransactionStatus` `00`), after commit, on single-tenant and tenant routes.
+  Apps should listen to this instead of `QrisPaymentNotified`.
+- `isPaid(): bool` on `QrisPaymentNotified` and `QrisPaymentTenantNotified` (`latestTransactionStatus === '00'`).
+
+### Fixed
+- Create migrations are rerun-safe: `up()` returns early if the table exists. `bri_clients` and
+  `bri_access_tokens` no longer call `Schema::dropIfExists` in `up()`, so re-running or re-publishing them no
+  longer destroys client credentials and tokens. `down()` unchanged.
+
+### Unchanged (note)
+- `QrisPaymentNotified` / `QrisPaymentTenantNotified` still fire for non-`00` notifications (notification events).
+- BRIVA checked: its notify payload has no status, and `BrivaPaymentNotified` / `BrivaPaymentTenantNotified` already
+  fire only for a settled, first-time payment; no change.
+
 ## [3.1.0] - 2026-12-26
 
 ### Added

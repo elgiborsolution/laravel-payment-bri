@@ -4,7 +4,8 @@
 
 - Migrations are publish-only: `php artisan vendor:publish --tag=bri-migrations` then `php artisan migrate` (`bri-payments-*` tags are deprecated aliases).
 - No permissions: all routes are provider-facing.
-- Paid events: `BrivaPaymentNotified` / `BrivaPaymentTenantNotified`; `QrisPaymentNotified` / `QrisPaymentTenantNotified` only when `latestTransactionStatus` is `00`. Apps write their own accounting journals in a listener keyed on the payment request id.
+- Paid events: `BrivaPaymentNotified` / `BrivaPaymentTenantNotified`; `QrisPaymentPaid` (once, only `latestTransactionStatus` `00`). `QrisPaymentNotified` / `QrisPaymentTenantNotified` also fire for non-paid statuses: check `$event->isPaid()`.
+- Create migrations are rerun-safe (skip if the table exists, never drop in `up()`). Apps write their own accounting journals in a listener keyed on the payment request id.
 
 ## Docs
 

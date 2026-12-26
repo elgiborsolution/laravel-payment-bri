@@ -3,6 +3,7 @@
 namespace ESolution\BriPayments\Tests;
 
 use ESolution\BriPayments\Events\QrisPaymentNotified;
+use ESolution\BriPayments\Events\QrisPaymentPaid;
 use ESolution\BriPayments\Events\QrisPaymentTenantNotified;
 use ESolution\BriPayments\Models\BriQrisPaymentLog;
 use Illuminate\Support\Facades\DB;
@@ -186,5 +187,49 @@ class QrisNotificationTest extends TestCase
 
         $this->assertSame('WAITING_PAYMENT', $bill->fresh()->status);
         Event::assertNotDispatched(QrisPaymentNotified::class);
+    }
+
+    public function test_non_success_status_fires_notified_with_is_paid_false_and_no_paid_event(): void
+    {
+        Event::fake([QrisPaymentNotified::class, QrisPaymentPaid::class]);
+        $bill = $this->bill();
+        $body = ['latestTransactionStatus' => '06'] + $this->payload();
+
+        $this->postJson(self::PATH, $body, $this->snapHeaders(self::PATH, $body, 'tok', self::SECRET))->assertOk();
+        $this->postJson(self::PATH, $body, $this->snapHeaders(self::PATH, $body, 'tok', self::SECRET))->assertOk();
+
+        $this->assertSame('WAITING_PAYMENT', $bill->fresh()->status);
+        Event::assertDispatchedTimes(QrisPaymentNotified::class, 2);
+        Event::assertDispatched(QrisPaymentNotified::class, fn ($e) => $e->isPaid() === false);
+        Event::assertNotDispatched(QrisPaymentPaid::class);
+    }
+
+    public function test_success_fires_paid_event_once_and_notified_is_paid(): void
+    {
+        Event::fake([QrisPaymentNotified::class, QrisPaymentPaid::class]);
+        $this->bill();
+        $body = $this->payload();
+
+        $this->postJson(self::PATH, $body, $this->snapHeaders(self::PATH, $body, 'tok', self::SECRET))->assertOk();
+        $this->postJson(self::PATH, $body, $this->snapHeaders(self::PATH, $body, 'tok', self::SECRET))->assertOk();
+
+        Event::assertDispatchedTimes(QrisPaymentPaid::class, 1);
+        Event::assertDispatched(QrisPaymentPaid::class, fn ($e) => $e->tenant === null && $e->payload['originalReferenceNo'] === 'BRI-REF-1');
+        Event::assertDispatched(QrisPaymentNotified::class, fn ($e) => $e->isPaid() === true);
+    }
+
+    public function test_tenant_success_fires_paid_event_with_tenant(): void
+    {
+        Event::fake([QrisPaymentTenantNotified::class, QrisPaymentPaid::class]);
+        $this->issueToken('t1');
+        $this->bill('t1');
+        $body = $this->payload();
+        $path = '/bri/t1/snap/v1.1/qr/qr-mpm-notify';
+
+        $this->postJson($path, $body, $this->snapHeaders('/snap/v1.1/qr/qr-mpm-notify', $body, 'tok', self::SECRET . 't1'))->assertOk();
+
+        Event::assertDispatchedTimes(QrisPaymentPaid::class, 1);
+        Event::assertDispatched(QrisPaymentPaid::class, fn ($e) => $e->tenant === 't1');
+        Event::assertDispatched(QrisPaymentTenantNotified::class, fn ($e) => $e->isPaid() === true);
     }
 }

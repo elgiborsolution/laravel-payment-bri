@@ -8,7 +8,10 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::dropIfExists('bri_clients');
+        // Rerun-safe: never drop or recreate a table that already holds data.
+        if (Schema::hasTable('bri_clients')) {
+            return;
+        }
 
         Schema::create('bri_clients', function (Blueprint $table) {
             $table->id();
