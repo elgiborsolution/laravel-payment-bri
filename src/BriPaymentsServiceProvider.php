@@ -56,7 +56,7 @@ class BriPaymentsServiceProvider extends ServiceProvider
         $this->publishes([__DIR__ . '/../database/migrations/' => database_path('migrations')], 'bri-migrations');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([Console\InstallCommand::class]);
+            $this->commands([Console\InstallCommand::class, Console\ScrubSecretsCommand::class]);
         }
 
         $this->registerRoutes();

@@ -2,6 +2,7 @@
 
 namespace ESolution\BriPayments\Qris;
 
+use ESolution\BriPayments\Support\SnapNotification;
 use ESolution\BriPayments\Exceptions\BriValidationException;
 use ESolution\BriPayments\Exceptions\BriApiException;
 use ESolution\BriPayments\Exceptions\BriException;
@@ -126,7 +127,7 @@ class QrisMultiTenantClient
             'amount'          => $formatAmount,
             'status'          => 'PENDING',
             'expired_at'       => now()->addMinutes(15),
-            'request_payload' => json_encode($body),
+            'request_payload' => json_encode(SnapNotification::withoutSecrets($body)),
 
         ];
 
@@ -140,13 +141,13 @@ class QrisMultiTenantClient
             $qrLog->update([
                 'qris_content' => $res['qrContent']??null,
                 'bri_reference_no' => $res['referenceNo']??null,
-                'response_payload' => $res,
+                'response_payload' => SnapNotification::withoutSecrets($res),
                 'status'           => 'WAITING_PAYMENT',
             ]);
             return $res;
         }
 
-        $qrLog->update(['response_payload' => $res]);
+        $qrLog->update(['response_payload' => SnapNotification::withoutSecrets($res)]);
 
         return $res;
     }

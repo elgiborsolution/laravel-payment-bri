@@ -142,7 +142,7 @@ class SnapNotification
             'channel' => $channel,
             'reference' => $reference,
             'tenant_id' => (string) $tenant,
-            'payload' => json_encode($payload),
+            'payload' => json_encode(self::withoutSecrets($payload)),
             'created_at' => now(),
             'updated_at' => now(),
         ]);
@@ -163,7 +163,7 @@ class SnapNotification
             return self::AMOUNT_MISMATCH;
         }
 
-        $bill->update(['status' => 'PAID', 'paid_at' => now(), 'callback_payload' => $payload]);
+        $bill->update(['status' => 'PAID', 'paid_at' => now(), 'callback_payload' => self::withoutSecrets($payload)]);
         $billVerified = true;
 
         return self::PROCESSED;

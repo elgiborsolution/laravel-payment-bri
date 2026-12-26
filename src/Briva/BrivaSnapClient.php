@@ -2,6 +2,7 @@
 
 namespace ESolution\BriPayments\Briva;
 
+use ESolution\BriPayments\Support\SnapNotification;
 use ESolution\BriPayments\Exceptions\BriApiException;
 use ESolution\BriPayments\Exceptions\BriConfigException;
 use ESolution\BriPayments\Exceptions\BriException;
@@ -204,7 +205,7 @@ class BrivaSnapClient
             'status'          => 'PENDING',
             'external_id'     => $headers['X-EXTERNAL-ID'],
             'expired_at'      => now()->addHours(24),
-            'request_payload' => json_encode($body),
+            'request_payload' => json_encode(SnapNotification::withoutSecrets($body)),
         ];
 
         $vaLog = $this->findOrCreateVaLog($vaLogParams, $customerNo);
@@ -213,7 +214,7 @@ class BrivaSnapClient
         $res = $this->http->post($path, $body, $headers);
 
         // Simpan response
-        $vaLog->update(['response_payload' => $res]);
+        $vaLog->update(['response_payload' => SnapNotification::withoutSecrets($res)]);
 
         $code = $res['responseCode'] ?? null;
 
@@ -273,7 +274,7 @@ class BrivaSnapClient
             'status'          => 'PENDING',
             'external_id'     => $headers['X-EXTERNAL-ID'],
             'expired_at'      => Carbon::parse($params['expiredDate'])->format('Y-m-d H:i:s'),
-            'request_payload' => json_encode($body),
+            'request_payload' => json_encode(SnapNotification::withoutSecrets($body)),
         ];
 
         $vaLog = $this->findOrCreateVaLog($vaLogParams, $params['customerNo']);
@@ -282,7 +283,7 @@ class BrivaSnapClient
         $res = $this->http->put($path, $body, $headers);
 
         // Simpan response
-        $vaLog->update(['response_payload' => $res]);
+        $vaLog->update(['response_payload' => SnapNotification::withoutSecrets($res)]);
 
         $code = $res['responseCode'] ?? null;
 
