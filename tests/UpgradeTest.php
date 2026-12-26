@@ -145,4 +145,15 @@ class UpgradeTest extends TestCase
             File::delete($migrations());
         }
     }
+
+    public function test_enabled_endpoint_without_uri_registers_nothing(): void
+    {
+        config(['bri.routes.prefix' => 'nouri', 'bri.routes.endpoints.qris_notify.uri' => null, 'bri.routes.endpoints.signature_helper' => ['enabled' => true, 'uri' => 'nouri-helper']]);
+        $this->bootProviderAgain(console: true);
+
+        $uris = collect(Route::getRoutes()->getRoutes())->map->uri();
+        $this->assertNotContains('nouri', $uris);
+        $this->assertContains('nouri/nouri-helper', $uris);
+        $this->assertNotContains('nouri/bri/qris/notify', $uris);
+    }
 }

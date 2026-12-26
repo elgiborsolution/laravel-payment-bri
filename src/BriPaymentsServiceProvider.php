@@ -64,8 +64,10 @@ class BriPaymentsServiceProvider extends ServiceProvider
     /** Provider callbacks only: webhooks() groups (SNAP formats, never the envelope); auth.b2b is not configurable. */
     private function registerRoutes(): void
     {
-        $endpoint = fn (string $name): ?string => config("bri.routes.endpoints.{$name}.enabled", false)
-            ? (string) config("bri.routes.endpoints.{$name}.uri")
+        // An enabled endpoint without a uri registers nothing (never a catch-all on the bare prefix).
+        $endpoint = fn (string $name, string $key = 'uri'): ?string => config("bri.routes.endpoints.{$name}.enabled", false)
+            && is_string($uri = config("bri.routes.endpoints.{$name}.{$key}")) && trim($uri, '/') !== ''
+            ? $uri
             : null;
 
         PackageRoutes::webhooks('bri', function () use ($endpoint) {
@@ -79,8 +81,9 @@ class BriPaymentsServiceProvider extends ServiceProvider
             Route::middleware('auth.b2b')->group(function () use ($endpoint) {
                 if ($uri = $endpoint('signature_helper')) {
                     Route::post($uri, [AuthTokenB2BController::class, 'getSignature'])->name('bri.briva.signature');
-                    Route::post((string) config('bri.routes.endpoints.signature_helper.tenant_uri'), [AuthTokenB2BController::class, 'getSignature'])
-                        ->name('bri.briva.signature-tenant');
+                }
+                if ($uri = $endpoint('signature_helper', 'tenant_uri')) {
+                    Route::post($uri, [AuthTokenB2BController::class, 'getSignature'])->name('bri.briva.signature-tenant');
                 }
                 if ($uri = $endpoint('qris_notify')) {
                     Route::post($uri, [QrisNotificationController::class, 'handle'])->name('bri.qris.notify');
