@@ -35,7 +35,7 @@ class QrisAmountFormatTest extends TestCase
             try {
                 $this->format($bad);
                 $this->fail("accepted {$bad}");
-            } catch (\InvalidArgumentException) {
+            } catch (\ESolution\BriPayments\Exceptions\BriValidationException) {
                 $this->addToAssertionCount(1);
             }
         }

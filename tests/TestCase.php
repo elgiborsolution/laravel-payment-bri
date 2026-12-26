@@ -2,6 +2,7 @@
 
 namespace ESolution\BriPayments\Tests;
 
+use ElgiborSolution\Support\SupportServiceProvider;
 use ESolution\BriPayments\BriPaymentsServiceProvider;
 use ESolution\BriPayments\Support\SnapSignature;
 use Illuminate\Support\Facades\DB;
@@ -14,7 +15,7 @@ abstract class TestCase extends Orchestra
 
     protected function getPackageProviders($app): array
     {
-        return [BriPaymentsServiceProvider::class];
+        return [SupportServiceProvider::class, BriPaymentsServiceProvider::class];
     }
 
     protected function defineEnvironment($app): void

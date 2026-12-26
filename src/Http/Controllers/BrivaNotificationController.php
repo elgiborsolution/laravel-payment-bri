@@ -2,8 +2,7 @@
 
 namespace ESolution\BriPayments\Http\Controllers;
 
-use ESolution\BriPayments\Events\BrivaPaymentNotified;
-use ESolution\BriPayments\Events\BrivaPaymentTenantNotified;
+use ESolution\BriPayments\Events\BrivaPaymentPaid;
 use ESolution\BriPayments\Models\BriPaymentNotification;
 use ESolution\BriPayments\Models\BriVaPaymentLog;
 use ESolution\BriPayments\Support\SnapNotification;
@@ -25,7 +24,7 @@ class BrivaNotificationController extends SnapNotificationController
      * Receive a BRIVA payment notification from BRI.
      *
      * Settles the stored VA bill (matched by `virtualAccountNo`, amount checked against
-     * `additionalInfo.paymentAmount`) and fires the BRIVA event once per `virtualAccountNo` + `paymentRequestId`.
+     * `additionalInfo.paymentAmount`) and fires `BrivaPaymentPaid` once per `virtualAccountNo` + `paymentRequestId`.
      * Requires the B2B access token from `POST bri/snap/v1.0/access-token/b2b` as `Authorization: Bearer <token>` (`auth.b2b` middleware). `X-SIGNATURE` = base64(HMAC-SHA512(client secret, `METHOD:path:token:sha256(body):X-TIMESTAMP`)).
      */
     #[HeaderParameter('X-TIMESTAMP', 'ISO 8601 timestamp used in the signature; must be within the freshness window.', required: true)]
@@ -59,12 +58,11 @@ class BrivaNotificationController extends SnapNotificationController
             ->orderByDesc('id');
         SnapNotification::scopeTenant($bill, $tenant);
 
-        $dispatch = fn () => Event::dispatch($tenant === null
-            ? new BrivaPaymentNotified($payload, $this->safeHeaders($request), true)
-            : new BrivaPaymentTenantNotified($payload, $this->safeHeaders($request), true, $tenant));
+        $dispatch = fn (bool $billVerified) => Event::dispatch(new BrivaPaymentPaid($payload, $this->safeHeaders($request), $reference, $tenant, $billVerified));
 
-        // shortcut: rows before 3.0.0 were keyed by paymentRequestId alone; treat their retries as duplicates. Remove in 4.0.
-        if ($requestId !== '' && BriPaymentNotification::query()->where(['channel' => 'briva', 'tenant_id' => (string) $tenant, 'reference' => $requestId])->exists()) {
+        // shortcut: rows before 3.0.0 were keyed by paymentRequestId alone; treat their retries (same VA) as duplicates. Remove in 5.0.
+        $legacy = $requestId === '' ? null : BriPaymentNotification::query()->where(['channel' => 'briva', 'tenant_id' => (string) $tenant, 'reference' => $requestId])->first();
+        if ($legacy && str_replace(' ', '', (string) data_get($legacy->payload, 'virtualAccountNo', '')) === $va) {
             return $this->reply(200, '00', 'Successful');
         }
 

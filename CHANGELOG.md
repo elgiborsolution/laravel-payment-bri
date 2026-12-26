@@ -2,6 +2,39 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [4.0.0] - 2026-12-26
+
+### Breaking
+See [UPGRADE.md](UPGRADE.md#from-3x-to-40) for every change with a diff.
+- Requires PHP ^8.3 and `elgibor-solution/laravel-support` ^1.1.
+- Routes config: the six `qris.*`/`briva.*` endpoint arrays and `signature_helper` moved into
+  `routes.{enabled, prefix, webhook_middleware, endpoints}`; routes registered with `PackageRoutes::webhooks()`;
+  `auth.b2b` appended in code to every notify and signature-helper route. URLs, names and middleware are unchanged
+  with the defaults. Removed unread `qris.private_key_path` / env `BRI_SNAP_PRIVATE_KEY_PATH` and the tag aliases
+  `bri-payments-config` / `bri-payments-migrations`. Customized removed keys throw `LegacyConfigException` (HTTP,
+  workers, `route:cache`); maintenance commands and `bri:install` warn.
+- Events: `BrivaPaymentPaid` replaces `BrivaPaymentNotified` + `BrivaPaymentTenantNotified`; `QrisPaymentNotified`
+  gains `?string $tenant` and replaces `QrisPaymentTenantNotified`; `$validSignature` removed everywhere.
+  `BrivaPaymentPaid` and `QrisPaymentPaid` implement laravel-support `PaymentReceived` (snapshot getters; QRIS
+  reference = `originalReferenceNo`; tenant `''`/`'default'` → null); event properties are readonly.
+  `$payload` / `raw()` of `BrivaPaymentPaid`, `QrisPaymentPaid` and `QrisPaymentNotified` no longer contain
+  `additionalInfo.passApp` (stripped at construction, so queued listeners never serialize it).
+- Notifications with a paid amount that has a non-zero digit past two decimals get `400` (was matched at 2 dp) and log
+  a warning.
+- A BRIVA retry matching a pre-3.0 notification row (keyed by `paymentRequestId` only) is a duplicate only when it is
+  for the same `virtualAccountNo`; this compatibility check is removed in 5.0.
+- `BriValidationException` replaces `InvalidArgumentException` for invalid client input (8 sites); connection
+  errors/timeouts throw `BriApiException` instead of `ConnectionException`.
+
+### Added
+- `php artisan bri:install` (publishes `bri-config` + `bri-migrations`, idempotent, `--force`).
+- Golden tests: callback responses are byte-identical to 3.4.0 with the response envelope off and on.
+- PHPStan level 5 (baseline), money lint, README lint, 4-cell CI (PHP 8.3/8.4 × Laravel 12/13), dependabot,
+  CODEOWNERS, `UPGRADE.md`.
+
+### Not changed
+- Outbound SNAP request signing (`SnapSignature` HMAC encoding) is unchanged (owner decision deferred).
+
 ## [3.4.0] - 2026-12-26
 
 ### Added

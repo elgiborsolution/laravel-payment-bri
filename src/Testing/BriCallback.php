@@ -111,7 +111,8 @@ final class BriCallback
         $client = BriFake::client($this->tenant);
         $timestamp = now()->format('Y-m-d\TH:i:sP');
         $raw = json_encode($this->body, JSON_UNESCAPED_SLASHES);
-        $uri = '/' . ltrim(str_replace('{tenant}', (string) $this->tenant, (string) config($this->routeKey() . '.uri')), '/');
+        $path = trim((string) config('bri.routes.prefix'), '/') . '/' . ltrim((string) config($this->routeKey() . '.uri'), '/');
+        $uri = '/' . ltrim(str_replace('{tenant}', (string) $this->tenant, $path), '/');
 
         if ($this->channel === 'token') {
             openssl_sign($client->client_id . '|' . $timestamp, $signature, config('bri.common.private_key'), OPENSSL_ALGO_SHA256);
@@ -142,11 +143,11 @@ final class BriCallback
     {
         $suffix = $this->tenant === null ? '' : '_tenant';
 
-        return match ($this->channel) {
-            'token' => 'bri.briva.notify' . $suffix . '_auth',
-            'briva' => 'bri.briva.notify' . $suffix,
-            'qris' => 'bri.qris.notify' . $suffix,
-        };
+        return 'bri.routes.endpoints.' . match ($this->channel) {
+            'token' => 'briva_token',
+            'briva' => 'briva_notify',
+            'qris' => 'qris_notify',
+        } . $suffix;
     }
 
     private function mintToken(): string

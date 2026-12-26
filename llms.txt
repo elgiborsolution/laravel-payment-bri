@@ -1,10 +1,10 @@
 # elgibor-solution/laravel-payment-bri
 
-> Laravel 12/13 package (PHP 8.2+) for Bank BRI QRIS MPM Dynamic (SNAP) and BRIVA virtual accounts (Non-SNAP and SNAP). Outbound clients create QR / VA and query status; provider-facing routes issue B2B tokens to BRI and receive payment notifications that are verified (token + HMAC-SHA512 signature + timestamp), de-duplicated in `bri_payment_notifications`, amount-checked with bcmath against the stored bill, and then fire a paid event once. Multi-tenant via `bri_clients`. Test fakes: `Testing\BriFake` (HTTP) and `Testing\BriCallback` (signed inbound requests).
+> Laravel 12/13 package (PHP 8.3+) for Bank BRI QRIS MPM Dynamic (SNAP) and BRIVA virtual accounts (Non-SNAP and SNAP). Outbound clients create QR / VA and query status; provider-facing routes issue B2B tokens to BRI and receive payment notifications that are verified (token + HMAC-SHA512 signature + timestamp), de-duplicated in `bri_payment_notifications`, amount-checked with bcmath against the stored bill, and then fire a paid event once. Multi-tenant via `bri_clients`. Test fakes: `Testing\BriFake` (HTTP) and `Testing\BriCallback` (signed inbound requests).
 
-- Migrations are publish-only: `php artisan vendor:publish --tag=bri-migrations` then `php artisan migrate` (`bri-payments-*` tags are deprecated aliases).
+- Migrations are publish-only: `php artisan bri:install` (or `vendor:publish --tag=bri-migrations`) then `php artisan migrate`.
 - No permissions: all routes are provider-facing.
-- Paid events: `BrivaPaymentNotified` / `BrivaPaymentTenantNotified`; `QrisPaymentPaid` (once, only `latestTransactionStatus` `00`). `QrisPaymentNotified` / `QrisPaymentTenantNotified` also fire for non-paid statuses: check `$event->isPaid()`.
+- Paid events: `BrivaPaymentPaid`, `QrisPaymentPaid` (once; both implement laravel-support `PaymentReceived`). `QrisPaymentNotified` also fires for non-paid statuses: check `$event->isPaid()`.
 - Create migrations are rerun-safe (skip if the table exists, never drop in `up()`). Apps write their own accounting journals in a listener keyed on the payment request id.
 
 ## Docs
@@ -12,6 +12,7 @@
 - [README](https://github.com/elgiborsolution/laravel-payment-bri/blob/main/README.md): install, config, QRIS / BRIVA usage, webhooks, security, upgrading
 - [AGENTS.md](https://github.com/elgiborsolution/laravel-payment-bri/blob/main/AGENTS.md): API, routes, events, callback rules, invariants
 - [CHANGELOG](https://github.com/elgiborsolution/laravel-payment-bri/blob/main/CHANGELOG.md)
+- [UPGRADE.md](https://github.com/elgiborsolution/laravel-payment-bri/blob/main/UPGRADE.md): upgrade steps per version
 - [OpenAPI](https://github.com/elgiborsolution/laravel-payment-bri/blob/main/docs/openapi.json): OpenAPI 3.1 spec of every route with request/response schemas and webhook signature headers (`x-signature-header`)
 - [Config](https://github.com/elgiborsolution/laravel-payment-bri/blob/main/config/bri.php)
 

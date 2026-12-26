@@ -2,6 +2,7 @@
 
 namespace ESolution\BriPayments\Qris;
 
+use ESolution\BriPayments\Exceptions\BriValidationException;
 use ESolution\BriPayments\Exceptions\BriApiException;
 use ESolution\BriPayments\Exceptions\BriException;
 use ESolution\BriPayments\Support\HttpClient;
@@ -101,7 +102,7 @@ class QrisMultiTenantClient
             }
         }
 
-        throw new \InvalidArgumentException("Invalid amount format: $value");
+        throw new BriValidationException("Invalid amount format: $value");
     }
 
     public function generateQr(string $partnerReferenceNo, $amount, string $currency = 'IDR'): array
