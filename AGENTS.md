@@ -90,7 +90,15 @@ There is no payment-to-accounting bridge package (company decision). Apps write 
 
 ## Testing in apps
 
-No fake yet. Outbound: `Http::fake` for `BRI_BASE_URL` (e.g. `https://sandbox.partner.api.bri.co.id/*`). Inbound: insert a `bri_clients` row and a `bri_access_tokens` row with `token = hash('sha256', $plain)`, then post the notify body with `Authorization: Bearer $plain`, `X-TIMESTAMP` and an `X-SIGNATURE` from `(new SnapSignature(['common' => []]))->generateSignature($path, 'POST', $plain, $secret, json_encode($body), $timestamp)`. See `tests/TestCase.php` (`issueToken()`, `snapHeaders()`) and `tests/BrivaNotificationTest.php`. Use `Event::fake([...])` to assert the paid event fired once.
+Fakes ship in `src/Testing/` (never active unless called):
+
+- `ESolution\BriPayments\Testing\BriFake`
+  - `static fake(array $overrides = []): static`: `Http::fake` stub for `bri.base_url/*` only (unknown paths and other hosts fall through, so it composes with the app's `Http::fake`); sets `bri.common.client_secret`, `bri.common.private_key`, `bri.qris.public_key`, `bri.briva.public_key` to a generated RSA key pair/secret, and `base_url`/QRIS ids if empty; forgets the `QrisClient`/`BrivaClient` singletons. `$overrides`: endpoint name => fields merged over the default SNAP success body.
+  - `static client(?string $tenant = null, array $attributes = []): BriClient`: the `bri_clients` row for the tenant (null = single-tenant), created with the fake keys and BRIVA ids (`partner_service_id` `77777`) if missing. Needed for `BrivaSnapClient` and tenant routes.
+  - `failNext(string $endpoint, int|\Throwable $failure = 500): static` (HTTP error with SNAP error body, or throw), `assertSent(string $endpoint, ?callable $cb = null)` (`$cb(array $body, Request $r)`), `assertNotSent(string $endpoint)`, `assertQrGenerated(?callable)`, `assertVaCreated(?callable)`, `assertNothingSent()`.
+  - Endpoint names: `token`, `qris.generate`, `qris.query`, `va.create`, `va.update`, `va.update-status`, `va.inquiry`, `va.delete`, `va.status`, `va.report`, `briva.token`, `briva` (Non-SNAP `/v1/briva*`).
+- `ESolution\BriPayments\Testing\BriCallback` (needs `BriFake::fake()`): `static token(?string $tenant = null)`, `static brivaPaid(BriVaPaymentLog $bill, array $overrides = [])`, `static qrisPaid(BriQrisPaymentLog $bill, array $overrides = [])`, `with(array $overrides)`, `tenant(?string $tenant)`, `body(): array`, `toRequest(): array` (`[method, uri, rawBody, headers]`; a B2B token is inserted into `bri_access_tokens`), `send(object $testCase): TestResponse` (requests a B2B token from the real access-token route, then posts the signed notification). Route tenant follows the bill's `tenant_id` (null/''/`default` = single-tenant route).
+- Examples: `tests/BriFakeTest.php` (VA created → paid → duplicate, QRIS paid → `QrisPaymentPaid` once, amount mismatch, forged signature, outbound failure). Use `Event::fake([...])` to assert the paid event fired once.
 
 ## Invariants (do not break)
 

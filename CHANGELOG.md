@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [3.4.0] - 2026-12-26
+
+### Added
+- `ESolution\BriPayments\Testing\BriFake`: fakes the BRI API (`Http::fake` for `bri.base_url` only, composes with
+  app stubs) with SNAP success bodies for token, QRIS generate/query, BRIVA SNAP create/update/update-status/inquiry/
+  delete/status/report and Non-SNAP BRIVA; sets generated test keys/secret in config; `client()`, `failNext()`,
+  `assertSent()` / `assertNotSent()` / `assertQrGenerated()` / `assertVaCreated()` / `assertNothingSent()`.
+- `ESolution\BriPayments\Testing\BriCallback`: signed B2B token request and BRIVA / QRIS paid notifications
+  (`toRequest()`, `send($testCase)`). Test-only helpers, never active at runtime.
+
 ## [3.3.0] - 2026-12-26
 
 ### Added
