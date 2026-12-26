@@ -28,6 +28,7 @@ abstract class SnapNotificationController extends Controller
 
     /**
      * Settle the payment and dispatch the event only for a first, correct payment.
+     * $dispatch receives bool $billVerified (false = no stored bill, require_stored_bill=false, no amount check).
      */
     protected function settleAndDispatch(string $channel, string $reference, ?string $tenant, Builder $bill, mixed $amount, array $payload, callable $dispatch, array $okExtra = []): JsonResponse
     {
@@ -38,14 +39,14 @@ abstract class SnapNotificationController extends Controller
             return $this->reply(400, '01', 'Invalid Field Format amount');
         }
 
-        $status = SnapNotification::settle($channel, $reference, $tenant, $bill, $amount, $payload);
+        $status = SnapNotification::settle($channel, $reference, $tenant, $bill, $amount, $payload, $billVerified);
 
         return match ($status) {
             SnapNotification::NOT_FOUND => $this->reply(404, '12', 'Invalid Bill/Virtual Account'),
             SnapNotification::AMOUNT_MISMATCH => $this->reply(404, '13', 'Invalid Amount'),
-            default => (function () use ($status, $dispatch, $okExtra) {
+            default => (function () use ($status, $dispatch, $okExtra, $billVerified) {
                 if ($status === SnapNotification::PROCESSED) {
-                    $dispatch();
+                    $dispatch($billVerified);
                 }
 
                 return $this->reply(200, '00', 'Successful', $okExtra);

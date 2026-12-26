@@ -214,7 +214,7 @@ class QrisNotificationTest extends TestCase
         $this->postJson(self::PATH, $body, $this->snapHeaders(self::PATH, $body, 'tok', self::SECRET))->assertOk();
 
         Event::assertDispatchedTimes(QrisPaymentPaid::class, 1);
-        Event::assertDispatched(QrisPaymentPaid::class, fn ($e) => $e->tenant === null && $e->payload['originalReferenceNo'] === 'BRI-REF-1');
+        Event::assertDispatched(QrisPaymentPaid::class, fn ($e) => $e->tenant === null && $e->billVerified === true && $e->payload['originalReferenceNo'] === 'BRI-REF-1');
         Event::assertDispatched(QrisPaymentNotified::class, fn ($e) => $e->isPaid() === true);
     }
 
@@ -231,5 +231,30 @@ class QrisNotificationTest extends TestCase
         Event::assertDispatchedTimes(QrisPaymentPaid::class, 1);
         Event::assertDispatched(QrisPaymentPaid::class, fn ($e) => $e->tenant === 't1');
         Event::assertDispatched(QrisPaymentTenantNotified::class, fn ($e) => $e->isPaid() === true);
+    }
+
+    public function test_paid_event_fires_even_if_a_legacy_notified_listener_throws(): void
+    {
+        $paid = 0;
+        Event::listen(QrisPaymentNotified::class, fn () => throw new \RuntimeException('legacy listener failed'));
+        Event::listen(QrisPaymentPaid::class, function () use (&$paid) { $paid++; });
+        $this->bill();
+        $body = $this->payload();
+
+        $this->postJson(self::PATH, $body, $this->snapHeaders(self::PATH, $body, 'tok', self::SECRET))->assertServerError();
+
+        $this->assertSame(1, $paid);
+    }
+
+    public function test_paid_event_without_stored_bill_is_not_bill_verified(): void
+    {
+        config(['bri.require_stored_bill' => false]);
+        Event::fake([QrisPaymentNotified::class, QrisPaymentPaid::class]);
+        $body = $this->payload();
+
+        $this->postJson(self::PATH, $body, $this->snapHeaders(self::PATH, $body, 'tok', self::SECRET))->assertOk();
+
+        Event::assertDispatchedTimes(QrisPaymentPaid::class, 1);
+        Event::assertDispatched(QrisPaymentPaid::class, fn ($e) => $e->billVerified === false);
     }
 }

@@ -69,9 +69,11 @@ None. All routes are provider-facing and authenticated by B2B token + signature;
 | `BrivaPaymentTenantNotified` | Same, tenant route | same + `string $tenant` |
 | `QrisPaymentNotified` | (a) verified `latestTransactionStatus` `00`, first-time, amount-matching (bill marked `PAID`), after commit; (b) **also** any verified notify whose status is missing or not `00` (nothing marked paid, not de-duplicated) | `array $payload` (`originalReferenceNo`, `originalPartnerReferenceNo`, `latestTransactionStatus`, `amount.value`, ...), `$headers`, `$validSignature` |
 | `QrisPaymentTenantNotified` | Same, tenant route | same + `string $tenant` |
-| `QrisPaymentPaid` | Verified `latestTransactionStatus` `00`, first-time, amount-matching (bill marked `PAID`), after commit, once; single-tenant and tenant routes | `array $payload`, `array $headers`, `?string $tenant` (null = single-tenant route) |
+| `QrisPaymentPaid` | Verified `latestTransactionStatus` `00`, first-time, after commit, once, dispatched **before** `QrisPaymentNotified`/`TenantNotified`; single-tenant and tenant routes. Normally the stored bill amount-matched and is marked `PAID`; with `require_stored_bill=false` and no stored bill it fires without an amount check (`billVerified` false) | `array $payload`, `array $headers`, `?string $tenant` (null = single-tenant route), `bool $billVerified` |
 
 **Paid events:** `BrivaPaymentNotified` / `BrivaPaymentTenantNotified` (BRIVA notify has no status; they fire only for a settled payment) and `QrisPaymentPaid`. `QrisPaymentNotified` / `QrisPaymentTenantNotified` are notification events: `$event->isPaid()` is true only for `latestTransactionStatus` `00`; never treat them as paid without that check.
+
+**Listener failures:** paid events are fired once, after the idempotency row is committed. If a synchronous listener throws, BRI gets an error but a retry is a duplicate, so the event is **not fired again**. Use queued listeners (`ShouldQueue`) for fulfilment/journals.
 
 ### Callback behaviour
 

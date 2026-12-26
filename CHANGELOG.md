@@ -5,9 +5,13 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ## [3.2.0] - 2026-12-26
 
 ### Added
-- `QrisPaymentPaid` event (`payload`, `headers`, `?string $tenant`): fired once per verified, first-time,
-  amount-matching QRIS payment (`latestTransactionStatus` `00`), after commit, on single-tenant and tenant routes.
-  Apps should listen to this instead of `QrisPaymentNotified`.
+- `QrisPaymentPaid` event (`payload`, `headers`, `?string $tenant`, `bool $billVerified`): fired once per verified,
+  first-time QRIS payment (`latestTransactionStatus` `00`), after commit, on single-tenant and tenant routes, before
+  the legacy QRIS events (a throwing legacy listener cannot suppress it). `billVerified` is true when the stored bill
+  amount-matched and was marked `PAID`; false only with `require_stored_bill=false` and no stored bill (no amount
+  check). Apps should listen to this instead of `QrisPaymentNotified`, preferably with a queued listener: a sync
+  listener that throws is not retried.
+- `SnapNotification::settle()` takes an optional by-reference `?bool &$billVerified` (existing calls unchanged).
 - `isPaid(): bool` on `QrisPaymentNotified` and `QrisPaymentTenantNotified` (`latestTransactionStatus === '00'`).
 
 ### Fixed

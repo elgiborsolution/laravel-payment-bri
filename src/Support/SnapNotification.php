@@ -110,14 +110,17 @@ class SnapNotification
      * Only PROCESSED means "fire the paid event"; the caller does that after commit.
      * $reference is the idempotency key: a repeat is a DUPLICATE no-op. A PAID bill is also a DUPLICATE
      * (a reopened VA is reset to WAITING_PAYMENT by updateVa, so it is not PAID).
+     * $billVerified is set true only when a stored bill was found, amount-matched and marked PAID
+     * (false for PROCESSED without a stored bill under require_stored_bill=false).
      */
-    public static function settle(string $channel, string $reference, ?string $tenant, Builder $billQuery, mixed $paidAmount, array $payload): string
+    public static function settle(string $channel, string $reference, ?string $tenant, Builder $billQuery, mixed $paidAmount, array $payload, ?bool &$billVerified = null): string
     {
+        $billVerified = false;
         $connection = (new BriPaymentNotification())->getConnection();
         $connection->beginTransaction();
 
         try {
-            $status = self::settleInTransaction($channel, $reference, $tenant, $billQuery, $paidAmount, $payload);
+            $status = self::settleInTransaction($channel, $reference, $tenant, $billQuery, $paidAmount, $payload, $billVerified);
             in_array($status, [self::PROCESSED, self::DUPLICATE], true) ? $connection->commit() : $connection->rollBack();
 
             return $status;
@@ -127,7 +130,7 @@ class SnapNotification
         }
     }
 
-    private static function settleInTransaction(string $channel, string $reference, ?string $tenant, Builder $billQuery, mixed $paidAmount, array $payload): string
+    private static function settleInTransaction(string $channel, string $reference, ?string $tenant, Builder $billQuery, mixed $paidAmount, array $payload, ?bool &$billVerified): string
     {
         $inserted = BriPaymentNotification::query()->insertOrIgnore([
             'channel' => $channel,
@@ -155,6 +158,7 @@ class SnapNotification
         }
 
         $bill->update(['status' => 'PAID', 'paid_at' => now(), 'callback_payload' => $payload]);
+        $billVerified = true;
 
         return self::PROCESSED;
     }

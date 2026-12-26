@@ -67,10 +67,10 @@ class QrisNotificationController extends SnapNotificationController
             ->orderByDesc('id');
         SnapNotification::scopeTenant($bill, $tenant);
 
-        // settleAndDispatch runs this only for a first, amount-matching '00' payment.
-        $paid = function () use ($dispatch, $payload, $request, $tenant) {
+        // Runs only for a first '00' payment. Paid goes first so a throwing legacy listener cannot suppress it.
+        $paid = function (bool $billVerified) use ($dispatch, $payload, $request, $tenant) {
+            Event::dispatch(new QrisPaymentPaid($payload, $this->safeHeaders($request), $tenant, $billVerified));
             $dispatch();
-            Event::dispatch(new QrisPaymentPaid($payload, $this->safeHeaders($request), $tenant));
         };
 
         return $this->settleAndDispatch('qris', (string) $payload['originalReferenceNo'], $tenant, $bill, $payload['amount']['value'], $payload, $paid, $okExtra);

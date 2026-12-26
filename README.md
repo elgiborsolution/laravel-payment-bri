@@ -305,7 +305,15 @@ Event::listen(QrisPaymentPaid::class, function ($event) {
 they also fire for every verified notification whose status is missing or not `00` (nothing marked paid, not
 de-duplicated). If you keep listening to them, check `$event->isPaid()` first. BRIVA notifications carry no
 status (the notification itself is the payment), so `BrivaPaymentNotified` / `BrivaPaymentTenantNotified` fire
-only for a settled payment. Amounts may be JSON strings or numbers; numbers must be exact at 2 decimals,
+only for a settled payment.
+
+`QrisPaymentPaid` is dispatched before the legacy QRIS events, so a failing legacy listener cannot suppress it.
+`$event->billVerified` is `true` when a stored bill was found, its amount matched and it is now `PAID`; it is
+`false` only with `BRI_REQUIRE_STORED_BILL=false` and no stored bill (no amount check: check it yourself).
+
+> Paid events fire once, after the idempotency row is committed. If a synchronous listener throws, the
+> event is **not fired again** (BRI's retry is a duplicate). Use queued listeners (`ShouldQueue`) for
+> order fulfilment and journals. Amounts may be JSON strings or numbers; numbers must be exact at 2 decimals,
 otherwise the request gets `400` (invalid format), never a permanent reject.
 
 ## Examples
