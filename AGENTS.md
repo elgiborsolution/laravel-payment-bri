@@ -44,6 +44,8 @@ php artisan migrate
 | POST | `bri/{tenant}/snap/v1.0/transfer-va/notify-payment-intrabank` | none (same) | BRIVA payment notify, tenant |
 | POST | `bri/get-signature`, `bri/{tenant}/get-signature` | none (`auth.b2b`) | Sandbox signature helper, only when `BRI_SIGNATURE_HELPER=true` |
 
+Full request/response schemas: `docs/openapi.json` (OpenAPI 3.1).
+
 ## Config (`config/bri.php`, key `bri`)
 
 | Key | Meaning |
@@ -106,6 +108,7 @@ No fake yet. Outbound: `Http::fake` for `BRI_BASE_URL` (e.g. `https://sandbox.pa
 ## Working on this repo
 
 - `composer install`, then `composer test` (PHPUnit + Orchestra Testbench), `composer validate --strict`, `composer audit`.
+- `composer openapi` regenerates `docs/openapi.json` (dedoc/scramble via Testbench, `tools/openapi.php`); `composer openapi:check` fails if it is stale (CI, PHP 8.4/Laravel 13 cell). Rerun after changing routes, controllers, validation rules or models.
 - Tests in `tests/` (base `tests/TestCase.php`).
 - CI (`.github/workflows/ci.yml`): PHP 8.3 / Laravel 12 and PHP 8.4 / Laravel 13.
 - Versioning: SemVer, tags without prefix (e.g. `3.0.0`). Every change gets a `CHANGELOG.md` entry. Breaking change = next major + README "Upgrading".

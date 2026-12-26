@@ -2,6 +2,8 @@
 
 namespace ESolution\BriPayments\Http\Controllers;
 
+use Dedoc\Scramble\Attributes\HeaderParameter;
+use Dedoc\Scramble\Attributes\Response;
 use ESolution\BriPayments\Events\QrisPaymentNotified;
 use ESolution\BriPayments\Events\QrisPaymentPaid;
 use ESolution\BriPayments\Events\QrisPaymentTenantNotified;
@@ -19,6 +21,15 @@ class QrisNotificationController extends SnapNotificationController
         return '52';
     }
 
+    /**
+     * Receive a QRIS MPM payment notification from BRI.
+     *
+     * Only `latestTransactionStatus` `00` settles the stored bill (matched by `originalPartnerReferenceNo`,
+     * amount checked) and fires `QrisPaymentPaid` once; other statuses are forwarded as events only.
+     * Requires the B2B access token from `POST bri/snap/v1.0/access-token/b2b` as `Authorization: Bearer <token>` (`auth.b2b` middleware). `X-SIGNATURE` = base64(HMAC-SHA512(client secret, `METHOD:path:token:sha256(body):X-TIMESTAMP`)).
+     */
+    #[HeaderParameter('X-TIMESTAMP', 'ISO 8601 timestamp used in the signature; must be within the freshness window.', required: true)]
+    #[Response(200, 'Accepted. Also returned for an exact repeat (no-op). Error replies (400/401/404) use the same shape with SNAP error codes.', type: 'array{responseCode: string, responseMessage: string, additionalInfo: array<string, mixed>}')]
     public function handle(Request $request, ?string $tenant = null): JsonResponse
     {
         if (! SnapNotification::verify($request, $tenant)) {

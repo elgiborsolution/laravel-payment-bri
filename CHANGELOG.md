@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [3.3.0] - 2026-12-26
+
+### Added
+- `docs/openapi.json`: OpenAPI 3.1 spec of every route (webhook routes list their signature header in
+  `x-signature-header`), generated with dedoc/scramble (dev-only, pinned 0.13.55) via `tools/openapi.php`.
+- `composer openapi` (regenerate) and `composer openapi:check` (fail on drift; runs in CI on PHP 8.4 / Laravel 13).
+- PHPDoc summaries and Scramble `#[HeaderParameter]` / `#[BodyParameter]` / `#[Response]` attributes on the route
+  controllers. Attributes are inert at runtime (Scramble is not required in apps).
+
 ## [3.2.0] - 2026-12-26
 
 ### Added

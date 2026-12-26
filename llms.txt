@@ -12,6 +12,7 @@
 - [README](https://github.com/elgiborsolution/laravel-payment-bri/blob/main/README.md): install, config, QRIS / BRIVA usage, webhooks, security, upgrading
 - [AGENTS.md](https://github.com/elgiborsolution/laravel-payment-bri/blob/main/AGENTS.md): API, routes, events, callback rules, invariants
 - [CHANGELOG](https://github.com/elgiborsolution/laravel-payment-bri/blob/main/CHANGELOG.md)
+- [OpenAPI](https://github.com/elgiborsolution/laravel-payment-bri/blob/main/docs/openapi.json): OpenAPI 3.1 spec of every route with request/response schemas and webhook signature headers (`x-signature-header`)
 - [Config](https://github.com/elgiborsolution/laravel-payment-bri/blob/main/config/bri.php)
 
 ## Optional
