@@ -60,6 +60,9 @@ php artisan bri:install   # publishes bri-config + bri-migrations (existing file
 php artisan migrate       # under tenancy: --database=<central> (and BRI_DB_CONNECTION)
 ```
 
+Upgrading from 4.0: run `php artisan bri:scrub-secrets` once (`--dry-run` first) to remove `additionalInfo.passApp`
+from payloads stored by earlier versions; new payloads are stored without it.
+
 This publishes `config/bri.php` and the migrations. Migrations are **publish-only** (not auto-loaded), so always
 publish them (`bri:install` or `vendor:publish --tag=bri-migrations`) then `migrate`, also after upgrading to a
 version that adds a migration. The 3.x tag aliases `bri-payments-config` / `bri-payments-migrations` were removed in 4.0.
@@ -463,7 +466,8 @@ public function test_paid_va_marks_order_paid(): void
 4.0 moves the callback routes into `routes` (`routes.endpoints.*`), merges the tenant events (`BrivaPaymentPaid`
 replaces `BrivaPaymentNotified` / `BrivaPaymentTenantNotified`; `QrisPaymentNotified` gains `$tenant` and replaces
 `QrisPaymentTenantNotified`), implements laravel-support's `PaymentReceived`, adds typed exceptions, removes the
-`bri-payments-*` tags and requires PHP ^8.3. Step-by-step diffs for every version: [UPGRADE.md](UPGRADE.md).
+`bri-payments-*` tags and requires PHP ^8.3. 4.1 stores payloads without `additionalInfo.passApp` and adds
+`bri:scrub-secrets` for older rows. Step-by-step diffs for every version: [UPGRADE.md](UPGRADE.md).
 
 ---
 

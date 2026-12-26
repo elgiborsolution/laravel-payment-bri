@@ -31,6 +31,8 @@ php artisan migrate
 - Models: `BriClient`, `BriVaPaymentLog`, `BriQrisPaymentLog`, `BriPaymentNotification`.
 - Exceptions (all extend `BriException`, a `RuntimeException`): `BriApiException` (BRI API errors + connection errors/timeouts, previous = `ConnectionException`), `BriValidationException` (invalid client input), `BriConfigException`. `src/Testing` throws `LogicException`/`InvalidArgumentException`.
 - Command: `php artisan bri:install {--force}` — publishes `bri-config` + `bri-migrations`, prints next steps.
+- Command: `php artisan bri:scrub-secrets {--dry-run} {--chunk=500}` — removes `additionalInfo.passApp` from stored payload columns (opt-in, idempotent).
+- Invariant: every payload write goes through `SnapNotification::withoutSecrets()` (no `additionalInfo.passApp` at rest or in event payloads).
 
 ### Routes (provider-facing, `PackageRoutes::webhooks('bri')`: `bri.routes.{enabled, prefix, webhook_middleware, endpoints.<name>.{enabled, uri}}`; `auth.b2b` appended in code to notify + helper routes; bodies are BRI SNAP formats, never the envelope)
 

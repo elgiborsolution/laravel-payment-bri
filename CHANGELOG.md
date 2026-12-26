@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [4.1.0] - 2026-12-27
+
+### Security
+- `additionalInfo.passApp` is no longer written to the database: it is removed (`SnapNotification::withoutSecrets()`)
+  before every payload write (`bri_payment_notifications.payload`, `bri_va_payment_logs` /
+  `bri_qris_payment_logs` `request_payload`, `response_payload`, `callback_payload`).
+
+### Added
+- `php artisan bri:scrub-secrets {--dry-run} {--chunk=500}`: opt-in, idempotent removal of `additionalInfo.passApp`
+  from rows stored by earlier versions (no automatic migration).
+
+### Not changed
+- Outbound SNAP `X-SIGNATURE` stays lowercase hex HMAC-SHA512: neither BRI's SNAP docs nor the SNAP BI security
+  standard state the output encoding, so the encoding is not switched without that evidence.
+
 ## [4.0.0] - 2026-12-26
 
 ### Breaking

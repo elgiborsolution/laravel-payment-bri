@@ -1,5 +1,16 @@
 # Upgrade guide
 
+## From 4.0 to 4.1
+
+No breaking changes. New payloads are stored without `additionalInfo.passApp`. Rows stored by 4.0 and earlier may
+still contain it; remove it once with the opt-in command (run it per connection that holds `bri_*` tables, e.g. with
+`BRI_DB_CONNECTION` set; safe to re-run):
+
+```bash
+php artisan bri:scrub-secrets --dry-run   # counts rows per table
+php artisan bri:scrub-secrets             # --chunk=500 by default
+```
+
 ## From 3.x to 4.0
 
 Requires PHP ^8.3, Laravel 12 or 13 and `elgibor-solution/laravel-support` ^1.1 (installed automatically).
