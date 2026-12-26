@@ -3,7 +3,8 @@
 namespace ESolution\BriPayments\Support;
 
 use Illuminate\Support\Facades\Http;
-use RuntimeException;
+use ESolution\BriPayments\Exceptions\BriApiException;
+use ESolution\BriPayments\Exceptions\BriConfigException;
 
 class HttpClient
 {
@@ -26,7 +27,7 @@ class HttpClient
 
     public function delete(string $url, $body = null, array $headers = [], string $contentType = 'text/plain', ?int $timeout = null): array
     {
-        $base = rtrim($this->config['base_url'], '/');
+        $base = $this->baseUrl();
 
         // Ambil timeout manual atau fallback config
         $timeout = $timeout ?? (int)($this->config['qris']['timeout'] ?? 30);
@@ -38,7 +39,7 @@ class HttpClient
         $resp = $req->send('DELETE', $base . $url, ['body' => $body]);
 
         if (!$resp->successful()) {
-            throw new RuntimeException('BRI request failed: ' . $resp->status() . ' ' . $resp->body());
+            throw new BriApiException('BRI request failed: ' . $resp->status() . ' ' . $resp->body());
         }
 
         $json = json_decode($resp->body(), true);
@@ -47,7 +48,7 @@ class HttpClient
 
     protected function request(string $method, string $url, $body, array $headers, ?int $timeout = null): array
     {
-        $base = rtrim($this->config['base_url'], '/');
+        $base = $this->baseUrl();
 
         $timeout = $timeout ?? (int)($this->config['qris']['timeout'] ?? 30);
 
@@ -66,9 +67,20 @@ class HttpClient
         $resp = $req->{$method}($base . $url, $body ?? []);
 
         // if (!$resp->successful()) {
-        //     throw new RuntimeException('BRI request failed: ' . $resp->status() . ' ' . $resp->body());
+        //     throw new BriApiException('BRI request failed: ' . $resp->status() . ' ' . $resp->body());
         // }
 
         return $resp->json();
+    }
+
+    /** No default host: calling BRI without an explicit base URL is a configuration error, never a silent sandbox call. */
+    protected function baseUrl(): string
+    {
+        $base = rtrim((string) ($this->config['base_url'] ?? ''), '/');
+        if ($base === '') {
+            throw new BriConfigException('BRI base_url is not configured. Set BRI_BASE_URL (or bri_clients.base_url for the tenant).');
+        }
+
+        return $base;
     }
 }

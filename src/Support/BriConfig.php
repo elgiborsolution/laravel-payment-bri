@@ -29,7 +29,7 @@ class BriConfig
 
         if ($client) {
             return [
-                'base_url' => $client->base_url ?? 'https://sandbox.partner.api.bri.co.id',
+                'base_url' => $client->base_url ?: config('bri.base_url'),
                 'common' => [
                     'client_id'     => $client->client_id,
                     'client_secret' => $client->client_secret,

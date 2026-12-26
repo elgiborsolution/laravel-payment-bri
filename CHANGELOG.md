@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [3.0.0] - 2026-12-26
+
+### Breaking
+- `BRI_BASE_URL` must now be set explicitly (no sandbox default).
+- Exception classes changed (see Changed); code catching `RuntimeException` still works.
+
+### Fixed
+- BRIVA notifications: idempotency is keyed on VA + `paymentRequestId`. An exact repeat is answered successfully with no side effects; a VA reopened with `updateVa()` (back to `WAITING_PAYMENT`) accepts a new `paymentRequestId` (amount checked). A bill already `PAID` stays a duplicate (no event, `paid_at`/`callback_payload` untouched). Retries of notifications stored by 2.x (keyed by `paymentRequestId` only) are still treated as duplicates.
+- BRIVA lookups no longer use `REPLACE(bri_va_number, ...)` in `WHERE` (full table scan); they match the new indexed `bri_va_number_clean` column by equality.
+
+### Added
+- Migration adding `bri_va_payment_logs.bri_va_number_clean` (indexed) with backfill; the model keeps it in sync on save. Migrations are publish-only: `php artisan vendor:publish --tag=bri-payments-migrations` then `php artisan migrate`. Rows written by the old code between migrate and deploy keep a NULL `bri_va_number_clean`; re-run the backfill after deploy (idempotent): `UPDATE bri_va_payment_logs SET bri_va_number_clean = REPLACE(bri_va_number, ' ', '') WHERE bri_va_number IS NOT NULL AND bri_va_number_clean IS NULL;`
+- `BriException` base exception (extends `RuntimeException`) with `BriApiException` and `BriConfigException`.
+
+### Changed
+- `bri.base_url` (`BRI_BASE_URL`) no longer defaults to the sandbox host; calling the API without it throws `BriConfigException`. Tenant configs without `base_url` fall back to `bri.base_url` instead of the sandbox host.
+- API and configuration errors throw `BriApiException` / `BriConfigException` (and lookup misses `BriException`) instead of `RuntimeException` / `Exception`; messages unchanged.
+
 ## [2.0.1] - 2026-12-25
 
 ### Fixed

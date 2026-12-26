@@ -108,6 +108,8 @@ class SnapNotification
     /**
      * Idempotently settle a payment notification. Returns one of the class constants.
      * Only PROCESSED means "fire the paid event"; the caller does that after commit.
+     * $reference is the idempotency key: a repeat is a DUPLICATE no-op. A PAID bill is also a DUPLICATE
+     * (a reopened VA is reset to WAITING_PAYMENT by updateVa, so it is not PAID).
      */
     public static function settle(string $channel, string $reference, ?string $tenant, Builder $billQuery, mixed $paidAmount, array $payload): string
     {

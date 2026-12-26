@@ -31,4 +31,12 @@ class BriVaPaymentLog extends BriBaseModel
         'paid_at' => 'datetime',
         'amount' => 'decimal:2',
     ];
+
+    protected static function booted(): void
+    {
+        // Keep the indexed lookup column in sync; bri_va_number itself stays padded as sent to BRI.
+        static::saving(function (self $log) {
+            $log->bri_va_number_clean = $log->bri_va_number === null ? null : str_replace(' ', '', $log->bri_va_number);
+        });
+    }
 }
