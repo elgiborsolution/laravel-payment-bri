@@ -2,11 +2,14 @@
 
 namespace ESolution\BriPayments\Tests;
 
+use ESolution\BriPayments\Briva\BrivaSnapClient;
 use ESolution\BriPayments\Events\BrivaPaymentTenantNotified;
 use ESolution\BriPayments\Models\BriPaymentNotification;
 use ESolution\BriPayments\Models\BriVaPaymentLog;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
 
 class BrivaNotificationTest extends TestCase
 {
@@ -113,31 +116,49 @@ class BrivaNotificationTest extends TestCase
         $this->assertSame(1, BriPaymentNotification::count());
     }
 
-    public function test_new_payment_request_on_reused_va_is_recorded(): void
+    public function test_new_payment_request_on_paid_bill_is_a_duplicate(): void
     {
         Event::fake([BrivaPaymentTenantNotified::class]);
         $bill = $this->bill();
 
         $this->send($this->payload('PAY-1'))->assertOk();
-        // Same VA, already PAID, receives a different payment: must be recorded, not answered as a duplicate.
+        $paidAt = $bill->fresh()->paid_at;
+        $this->travel(5)->seconds();
         $this->send($this->payload('PAY-2'))->assertOk()->assertJson(['responseCode' => '2003400']);
 
-        Event::assertDispatchedTimes(BrivaPaymentTenantNotified::class, 2);
-        Event::assertDispatched(BrivaPaymentTenantNotified::class, fn ($e) => $e->payload['paymentRequestId'] === 'PAY-2');
-        $this->assertSame('PAY-2', $bill->fresh()->callback_payload['paymentRequestId']);
-        $this->assertSame(2, BriPaymentNotification::count());
+        Event::assertDispatchedTimes(BrivaPaymentTenantNotified::class, 1);
+        $this->assertEquals($paidAt, $bill->fresh()->paid_at);
+        $this->assertSame('PAY-1', $bill->fresh()->callback_payload['paymentRequestId']);
     }
 
-    public function test_new_payment_request_on_paid_va_still_checks_amount(): void
+    public function test_va_reopened_by_update_va_accepts_a_new_payment_request(): void
     {
         Event::fake([BrivaPaymentTenantNotified::class]);
-        $bill = $this->bill();
+        DB::table('bri_clients')->where('tenant_id', 't1')->update([
+            'base_url' => 'https://bri.example', 'briva_partner_service_id' => '77777',
+            'briva_partner_id' => 'p', 'briva_channel_id' => 'c',
+        ]);
+        Cache::put('bri_snap_va_token-t1', 'out-token', 600);
+        Http::fake(['*' => Http::response(['responseCode' => '2002800'])]);
+        $bill = BriVaPaymentLog::create([
+            'client_id' => 'client-t1', 'tenant_id' => 't1', 'customer_no' => '0000000000001',
+            'bri_va_number' => '   777770000000000001', 'amount' => '50000.00', 'status' => 'WAITING_PAYMENT',
+        ]);
 
         $this->send($this->payload('PAY-1'))->assertOk();
-        $this->send($this->payload('PAY-2', '1.00'))->assertNotFound()->assertJson(['responseCode' => '4043413']);
+        $this->assertSame('PAID', $bill->fresh()->status);
 
-        Event::assertDispatchedTimes(BrivaPaymentTenantNotified::class, 1);
-        $this->assertSame('PAY-1', $bill->fresh()->callback_payload['paymentRequestId']);
+        (new BrivaSnapClient('t1'))->updateVa('777770000000000001', [
+            'virtualAccountName' => 'Reuse', 'trxId' => 'INV-2',
+            'expiredDate' => now()->addDay()->format('Y-m-d\TH:i:sP'),
+        ], '75000.00');
+        $this->assertSame('WAITING_PAYMENT', $bill->fresh()->status);
+
+        $this->send($this->payload('PAY-2', '75000.00'))->assertOk()->assertJson(['responseCode' => '2003400']);
+
+        $this->assertSame('PAID', $bill->fresh()->status);
+        $this->assertSame('PAY-2', $bill->fresh()->callback_payload['paymentRequestId']);
+        Event::assertDispatchedTimes(BrivaPaymentTenantNotified::class, 2);
     }
 
     public function test_same_payment_request_id_on_another_va_is_a_separate_payment(): void
@@ -162,7 +183,7 @@ class BrivaNotificationTest extends TestCase
         Event::fake([BrivaPaymentTenantNotified::class]);
         $bill = $this->bill();
         $bill->update(['status' => 'PAID']);
-        // Pre-2.1.0 key format: paymentRequestId only.
+        // Pre-3.0.0 key format: paymentRequestId only.
         BriPaymentNotification::create(['channel' => 'briva', 'reference' => 'PAY-1', 'tenant_id' => 't1', 'payload' => []]);
 
         $this->send($this->payload('PAY-1'))->assertOk();

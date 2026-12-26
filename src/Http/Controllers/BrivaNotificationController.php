@@ -13,9 +13,6 @@ use Illuminate\Support\Facades\Event;
 
 class BrivaNotificationController extends SnapNotificationController
 {
-    // A VA can be reused (updateVa reopens it), so each paymentRequestId is its own payment.
-    protected bool $reusableBill = true;
-
     protected function serviceCode(): string
     {
         return '34';
@@ -36,7 +33,7 @@ class BrivaNotificationController extends SnapNotificationController
         // BRI notify-payment-intrabank spec: the paid amount is additionalInfo.paymentAmount (M). There is no
         // paidAmount/totalAmount/status field; totalAmount elsewhere is the billed amount, never accept it as payment.
         $amount = data_get($payload, 'additionalInfo.paymentAmount');
-        // Idempotency key = VA + paymentRequestId: a repeat of the same request is a no-op, a new request on the VA is a new payment.
+        // Idempotency key = VA + paymentRequestId: an exact repeat is a no-op; a new request on a VA reopened by updateVa is a new payment.
         $requestId = (string) ($payload['paymentRequestId'] ?? $request->header('X-EXTERNAL-ID', ''));
         $reference = $requestId === '' ? '' : $va . ':' . $requestId;
 
@@ -50,7 +47,7 @@ class BrivaNotificationController extends SnapNotificationController
             ? new BrivaPaymentNotified($payload, $this->safeHeaders($request), true)
             : new BrivaPaymentTenantNotified($payload, $this->safeHeaders($request), true, $tenant));
 
-        // shortcut: rows before 2.1.0 were keyed by paymentRequestId alone; treat their retries as duplicates. Remove in 3.0.
+        // shortcut: rows before 3.0.0 were keyed by paymentRequestId alone; treat their retries as duplicates. Remove in 4.0.
         if ($requestId !== '' && BriPaymentNotification::query()->where(['channel' => 'briva', 'tenant_id' => (string) $tenant, 'reference' => $requestId])->exists()) {
             return $this->reply(200, '00', 'Successful');
         }

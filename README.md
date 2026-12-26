@@ -362,8 +362,9 @@ class VaController
 - `BRI_REQUIRE_STORED_BILL=false` lets notifications for bills created outside this package fire events
   (still signed and de-duplicated) but **without** an amount check — avoid unless you check the amount
   in your listener.
-- BRIVA idempotency is per VA + `paymentRequestId`: a repeated notification is a no-op, a new
-  `paymentRequestId` on a reused VA is a new payment (amount still checked, event fires again).
+- BRIVA idempotency is per VA + `paymentRequestId`: a repeated notification is a no-op. A bill already
+  `PAID` stays paid (later notifications are answered as duplicates, no event); a VA reopened with
+  `updateVa()` is back to `WAITING_PAYMENT` and accepts a new `paymentRequestId` (amount checked).
 - All package exceptions extend `ESolution\BriPayments\Exceptions\BriException` (a `RuntimeException`):
   `BriApiException` (BRI API errors) and `BriConfigException` (missing base URL, keys, cache support).
 
@@ -371,14 +372,24 @@ class VaController
 
 ## Upgrading
 
-### 2.0 → 2.1
+### 2.x → 3.0.0
 
 - `BRI_BASE_URL` has no default any more (it used to fall back to the sandbox host). Set it explicitly;
   API calls without it throw `BriConfigException`. Tenants without `bri_clients.base_url` use `bri.base_url`.
-- Run `php artisan migrate`: adds the indexed `bri_va_payment_logs.bri_va_number_clean` column and backfills it.
-- A BRIVA bill that is already `PAID` now accepts a notification with a new `paymentRequestId` (reused VA)
-  and fires `BrivaPaymentNotified` / `BrivaPaymentTenantNotified` again for that payment. Listeners should
-  key on `payload.paymentRequestId`, not on the VA alone.
+- Package exceptions changed: `BriApiException` / `BriConfigException` / `BriException` (all extend
+  `RuntimeException`, so existing `catch (RuntimeException)` still works).
+- Migrations are publish-only. Publish the new one, then migrate:
+  ```bash
+  php artisan vendor:publish --tag=bri-payments-migrations
+  php artisan migrate
+  ```
+  This adds the indexed `bri_va_payment_logs.bri_va_number_clean` column and backfills it.
+- VA rows written by the old code between `migrate` and deploying 3.0.0 have a NULL
+  `bri_va_number_clean` and would not be found by notifications. After deploying, re-run the backfill
+  (safe to repeat, touches only NULL rows):
+  ```sql
+  UPDATE bri_va_payment_logs SET bri_va_number_clean = REPLACE(bri_va_number, ' ', '') WHERE bri_va_number IS NOT NULL AND bri_va_number_clean IS NULL;
+  ```
 
 ### 1.x → 2.0
 

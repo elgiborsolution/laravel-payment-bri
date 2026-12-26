@@ -6,15 +6,14 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ### Breaking
 - `BRI_BASE_URL` must now be set explicitly (no sandbox default).
-- A `PAID` BRIVA bill can fire `BrivaPaymentNotified` again for a new `paymentRequestId` (reused VA). Listeners that post journals or mark invoices must deduplicate on `payload.paymentRequestId`, not on the bill/VA.
 - Exception classes changed (see Changed); code catching `RuntimeException` still works.
 
 ### Fixed
-- BRIVA notifications: idempotency is keyed on VA + `paymentRequestId`. A repeat of the same request is answered successfully with no side effects; a new `paymentRequestId` on a reused VA whose bill is already `PAID` is now processed (amount checked, bill updated, event fired) instead of being answered as a duplicate and never recorded. Retries of notifications stored by 2.0.x (keyed by `paymentRequestId` only) are still treated as duplicates.
+- BRIVA notifications: idempotency is keyed on VA + `paymentRequestId`. An exact repeat is answered successfully with no side effects; a VA reopened with `updateVa()` (back to `WAITING_PAYMENT`) accepts a new `paymentRequestId` (amount checked). A bill already `PAID` stays a duplicate (no event, `paid_at`/`callback_payload` untouched). Retries of notifications stored by 2.x (keyed by `paymentRequestId` only) are still treated as duplicates.
 - BRIVA lookups no longer use `REPLACE(bri_va_number, ...)` in `WHERE` (full table scan); they match the new indexed `bri_va_number_clean` column by equality.
 
 ### Added
-- Migration adding `bri_va_payment_logs.bri_va_number_clean` (indexed) with backfill; the model keeps it in sync on save.
+- Migration adding `bri_va_payment_logs.bri_va_number_clean` (indexed) with backfill; the model keeps it in sync on save. Migrations are publish-only: `php artisan vendor:publish --tag=bri-payments-migrations` then `php artisan migrate`. Rows written by the old code between migrate and deploy keep a NULL `bri_va_number_clean`; re-run the backfill after deploy (idempotent): `UPDATE bri_va_payment_logs SET bri_va_number_clean = REPLACE(bri_va_number, ' ', '') WHERE bri_va_number IS NOT NULL AND bri_va_number_clean IS NULL;`
 - `BriException` base exception (extends `RuntimeException`) with `BriApiException` and `BriConfigException`.
 
 ### Changed

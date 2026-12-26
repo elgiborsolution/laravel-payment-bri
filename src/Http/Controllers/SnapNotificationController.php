@@ -13,9 +13,6 @@ abstract class SnapNotificationController extends Controller
     /** SNAP service code used in responseCode (e.g. 52 = QRIS notify, 34 = VA notify). */
     abstract protected function serviceCode(): string;
 
-    /** True when one bill can legitimately be paid more than once (reusable VA); see SnapNotification::settle. */
-    protected bool $reusableBill = false;
-
     protected function reply(int $http, string $case, string $message, array $extra = []): JsonResponse
     {
         return response()->json(array_merge([
@@ -41,7 +38,7 @@ abstract class SnapNotificationController extends Controller
             return $this->reply(400, '01', 'Invalid Field Format amount');
         }
 
-        $status = SnapNotification::settle($channel, $reference, $tenant, $bill, $amount, $payload, $this->reusableBill);
+        $status = SnapNotification::settle($channel, $reference, $tenant, $bill, $amount, $payload);
 
         return match ($status) {
             SnapNotification::NOT_FOUND => $this->reply(404, '12', 'Invalid Bill/Virtual Account'),
