@@ -2,7 +2,12 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [2.1.0] - 2026-12-26
+## [3.0.0] - 2026-12-26
+
+### Breaking
+- `BRI_BASE_URL` must now be set explicitly (no sandbox default).
+- A `PAID` BRIVA bill can fire `BrivaPaymentNotified` again for a new `paymentRequestId` (reused VA). Listeners that post journals or mark invoices must deduplicate on `payload.paymentRequestId`, not on the bill/VA.
+- Exception classes changed (see Changed); code catching `RuntimeException` still works.
 
 ### Fixed
 - BRIVA notifications: idempotency is keyed on VA + `paymentRequestId`. A repeat of the same request is answered successfully with no side effects; a new `paymentRequestId` on a reused VA whose bill is already `PAID` is now processed (amount checked, bill updated, event fired) instead of being answered as a duplicate and never recorded. Retries of notifications stored by 2.0.x (keyed by `paymentRequestId` only) are still treated as duplicates.
