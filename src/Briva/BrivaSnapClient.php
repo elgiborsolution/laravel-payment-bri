@@ -2,11 +2,13 @@
 
 namespace ESolution\BriPayments\Briva;
 
+use ESolution\BriPayments\Exceptions\BriApiException;
+use ESolution\BriPayments\Exceptions\BriConfigException;
+use ESolution\BriPayments\Exceptions\BriException;
 use ESolution\BriPayments\Support\HttpClient;
 use ESolution\BriPayments\Support\SnapSignature;
 use ESolution\BriPayments\Support\BriConfig;
 use ESolution\BriPayments\Models\BriVaPaymentLog;
-use RuntimeException;
 use InvalidArgumentException;
 use Illuminate\Support\Facades\Cache;
 use Carbon\Carbon;
@@ -48,7 +50,7 @@ class BrivaSnapClient
             $expires = (int)($res['expiresIn'] ?? 899) - 100;
 
             if (!$token) {
-                throw new RuntimeException('SNAP token not returned');
+                throw new BriApiException('SNAP token not returned');
             }
 
             Cache::put('bri_snap_va_token-' . $tenantId, $token, now()->addSeconds($expires));
@@ -74,7 +76,7 @@ class BrivaSnapClient
 
         $next = Cache::increment($cacheKey);
         if (! is_int($next) || $next < 1) {
-            throw new RuntimeException('Cache store does not support atomic increment; cannot allocate a BRIVA customer number.');
+            throw new BriConfigException('Cache store does not support atomic increment; cannot allocate a BRIVA customer number.');
         }
 
         return str_pad((string) $next, 13, '0', STR_PAD_LEFT);
@@ -110,13 +112,13 @@ class BrivaSnapClient
         // Remove any whitespaces from input
         $cleanVa = str_replace(' ', '', $va);
 
-        // Query VA by removing spaces on both sides (DB + input)
-        $vaLog = BriVaPaymentLog::whereRaw("REPLACE(bri_va_number, ' ', '') = ?", [$cleanVa])
+        // Match on the space-free, indexed copy of the VA number
+        $vaLog = BriVaPaymentLog::where('bri_va_number_clean', $cleanVa)
             ->first();
 
         // Throw error if VA is not found
         if (! $vaLog) {
-            throw new RuntimeException("VA not found: {$va}");
+            throw new BriException("VA not found: {$va}");
         }
 
         return $vaLog;
@@ -291,7 +293,7 @@ class BrivaSnapClient
             return $res;
         }
 
-        throw new RuntimeException($res['responseMessage']);
+        throw new BriApiException((string) ($res['responseMessage'] ?? 'BRI update-va failed'));
         if ($code === '4042812') {
             $vaLog->update(['status' => 'PENDING']);
         }else{
@@ -482,7 +484,7 @@ class BrivaSnapClient
         ->first();
 
         if(empty($vaLog)){
-            throw new \Exception("Reference number not found");
+            throw new BriException("Reference number not found");
         }
 
         return $vaLog;

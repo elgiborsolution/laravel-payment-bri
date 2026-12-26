@@ -2,11 +2,12 @@
 
 namespace ESolution\BriPayments\Qris;
 
+use ESolution\BriPayments\Exceptions\BriApiException;
+use ESolution\BriPayments\Exceptions\BriException;
 use ESolution\BriPayments\Support\HttpClient;
 use ESolution\BriPayments\Support\SnapSignature;
 use ESolution\BriPayments\Support\BriConfig;
 use ESolution\BriPayments\Models\BriQrisPaymentLog;
-use RuntimeException;
 use Illuminate\Support\Facades\Cache;
 use Carbon\Carbon;
 
@@ -49,7 +50,7 @@ class QrisMultiTenantClient
             $expires = (int)($res['expiresIn'] ?? 899) - 100;
 
             if (!$token) {
-                throw new RuntimeException('SNAP token not returned');
+                throw new BriApiException('SNAP token not returned');
             }
 
             Cache::put('bri_snap_qris_token-' . $tenantId, $token, now()->addSeconds($expires));
@@ -68,7 +69,7 @@ class QrisMultiTenantClient
             ->first();
 
         if($throwIfFalse && empty($log)){
-            throw new \Exception("Reference number not found");
+            throw new BriException("Reference number not found");
         }elseif($throwIfFalse){
             return $log;
         }
@@ -174,7 +175,7 @@ class QrisMultiTenantClient
             ->first();
 
         if(empty($log)){
-            throw new \Exception("Reference number not found");
+            throw new BriException("Reference number not found");
         }
 
         return $log;

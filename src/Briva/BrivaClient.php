@@ -2,9 +2,9 @@
 
 namespace ESolution\BriPayments\Briva;
 
+use ESolution\BriPayments\Exceptions\BriApiException;
 use ESolution\BriPayments\Support\HttpClient;
 use ESolution\BriPayments\Support\NonSnapSignature;
-use RuntimeException;
 
 class BrivaClient
 {
@@ -23,7 +23,7 @@ class BrivaClient
             'client_secret' => $this->config['common']['client_secret'],
         ], ['Content-Type' => 'application/x-www-form-urlencoded']);
         $token = $resp['access_token'] ?? null;
-        if (!$token) throw new RuntimeException('BRIVA token not returned');
+        if (!$token) throw new BriApiException('BRIVA token not returned');
         return $token;
     }
 

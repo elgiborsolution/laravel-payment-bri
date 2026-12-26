@@ -2,9 +2,9 @@
 
 namespace ESolution\BriPayments\Qris;
 
+use ESolution\BriPayments\Exceptions\BriApiException;
 use ESolution\BriPayments\Support\HttpClient;
 use ESolution\BriPayments\Support\SnapSignature;
-use RuntimeException;
 
 class QrisClient
 {
@@ -21,7 +21,7 @@ class QrisClient
         $headers = $this->sig->rsaHeaders($timestamp);
         $res = $this->http->post('/snap/v1.0/access-token/b2b', ['grantType' => 'client_credentials'], $headers);
         $token = $res['accessToken'] ?? null;
-        if (!$token) throw new RuntimeException('SNAP token not returned');
+        if (!$token) throw new BriApiException('SNAP token not returned');
         return $token;
     }
 

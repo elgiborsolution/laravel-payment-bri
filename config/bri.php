@@ -3,7 +3,10 @@ return [
     // DB connection for package tables; null = default connection (e.g. set to your central connection under tenancy).
     'connection' => env('BRI_DB_CONNECTION'),
 
-    'base_url' => env('BRI_BASE_URL', 'https://sandbox.partner.api.bri.co.id'),
+    // Required, no default. Production: https://partner.api.bri.co.id
+    // Sandbox: https://sandbox.partner.api.bri.co.id
+    // API calls throw BriConfigException when this is empty.
+    'base_url' => env('BRI_BASE_URL'),
 
     // Max clock skew (seconds) accepted on inbound X-TIMESTAMP (token requests and notifications).
     'signature_tolerance' => (int) env('BRI_SIGNATURE_TOLERANCE', 300),

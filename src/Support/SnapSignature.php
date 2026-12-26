@@ -2,8 +2,8 @@
 
 namespace ESolution\BriPayments\Support;
 
+use ESolution\BriPayments\Exceptions\BriConfigException;
 use Illuminate\Support\Str;
-use RuntimeException;
 
 class SnapSignature
 {
@@ -25,9 +25,9 @@ class SnapSignature
         }else{
 
             $privatePath = base_path($this->config['common']['private_key_path']??'/private.key.pem');
-            if (!file_exists($privatePath)) throw new RuntimeException('SNAP private key not found: '.$privatePath);
+            if (!file_exists($privatePath)) throw new BriConfigException('SNAP private key not found: '.$privatePath);
             $pkey = openssl_pkey_get_private(file_get_contents($privatePath));
-            if (!$pkey) throw new RuntimeException('Invalid SNAP private key');   
+            if (!$pkey) throw new BriConfigException('Invalid SNAP private key');   
         }
         openssl_sign($clientId.'|'.$timestamp, $sig, $pkey, OPENSSL_ALGO_SHA256);
         return [

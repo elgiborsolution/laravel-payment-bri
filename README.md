@@ -64,7 +64,7 @@ This publishes a config file at `config/bri.php`.
 
 ```php
 return [
-    'base_url' => env('BRI_BASE_URL', 'https://sandbox.partner.api.bri.co.id'),
+    'base_url' => env('BRI_BASE_URL'), // required: https://partner.api.bri.co.id (prod) or https://sandbox.partner.api.bri.co.id
 
     'common' => [
         'client_id'     => env('BRI_CLIENT_ID'),
@@ -106,7 +106,7 @@ return [
 ## Environment Variables
 
 ```env
-# Common
+# Common (required, no default): https://partner.api.bri.co.id (production) or https://sandbox.partner.api.bri.co.id
 BRI_BASE_URL=https://sandbox.partner.api.bri.co.id
 BRI_CLIENT_ID=your_client_id
 BRI_CLIENT_SECRET=your_client_secret
@@ -362,10 +362,23 @@ class VaController
 - `BRI_REQUIRE_STORED_BILL=false` lets notifications for bills created outside this package fire events
   (still signed and de-duplicated) but **without** an amount check — avoid unless you check the amount
   in your listener.
+- BRIVA idempotency is per VA + `paymentRequestId`: a repeated notification is a no-op, a new
+  `paymentRequestId` on a reused VA is a new payment (amount still checked, event fires again).
+- All package exceptions extend `ESolution\BriPayments\Exceptions\BriException` (a `RuntimeException`):
+  `BriApiException` (BRI API errors) and `BriConfigException` (missing base URL, keys, cache support).
 
 ---
 
 ## Upgrading
+
+### 2.0 → 2.1
+
+- `BRI_BASE_URL` has no default any more (it used to fall back to the sandbox host). Set it explicitly;
+  API calls without it throw `BriConfigException`. Tenants without `bri_clients.base_url` use `bri.base_url`.
+- Run `php artisan migrate`: adds the indexed `bri_va_payment_logs.bri_va_number_clean` column and backfills it.
+- A BRIVA bill that is already `PAID` now accepts a notification with a new `paymentRequestId` (reused VA)
+  and fires `BrivaPaymentNotified` / `BrivaPaymentTenantNotified` again for that payment. Listeners should
+  key on `payload.paymentRequestId`, not on the VA alone.
 
 ### 1.x → 2.0
 

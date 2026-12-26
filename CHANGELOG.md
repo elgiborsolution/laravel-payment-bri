@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.1.0] - 2026-12-26
+
+### Fixed
+- BRIVA notifications: idempotency is keyed on VA + `paymentRequestId`. A repeat of the same request is answered successfully with no side effects; a new `paymentRequestId` on a reused VA whose bill is already `PAID` is now processed (amount checked, bill updated, event fired) instead of being answered as a duplicate and never recorded. Retries of notifications stored by 2.0.x (keyed by `paymentRequestId` only) are still treated as duplicates.
+- BRIVA lookups no longer use `REPLACE(bri_va_number, ...)` in `WHERE` (full table scan); they match the new indexed `bri_va_number_clean` column by equality.
+
+### Added
+- Migration adding `bri_va_payment_logs.bri_va_number_clean` (indexed) with backfill; the model keeps it in sync on save.
+- `BriException` base exception (extends `RuntimeException`) with `BriApiException` and `BriConfigException`.
+
+### Changed
+- `bri.base_url` (`BRI_BASE_URL`) no longer defaults to the sandbox host; calling the API without it throws `BriConfigException`. Tenant configs without `base_url` fall back to `bri.base_url` instead of the sandbox host.
+- API and configuration errors throw `BriApiException` / `BriConfigException` (and lookup misses `BriException`) instead of `RuntimeException` / `Exception`; messages unchanged.
+
 ## [2.0.1] - 2026-12-25
 
 ### Fixed

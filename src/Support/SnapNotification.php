@@ -108,14 +108,16 @@ class SnapNotification
     /**
      * Idempotently settle a payment notification. Returns one of the class constants.
      * Only PROCESSED means "fire the paid event"; the caller does that after commit.
+     * $reference is the idempotency key: a repeat is a DUPLICATE no-op. With $reusableBill (BRIVA: one VA,
+     * many payments) a new reference on an already PAID bill is still a real payment and is processed.
      */
-    public static function settle(string $channel, string $reference, ?string $tenant, Builder $billQuery, mixed $paidAmount, array $payload): string
+    public static function settle(string $channel, string $reference, ?string $tenant, Builder $billQuery, mixed $paidAmount, array $payload, bool $reusableBill = false): string
     {
         $connection = (new BriPaymentNotification())->getConnection();
         $connection->beginTransaction();
 
         try {
-            $status = self::settleInTransaction($channel, $reference, $tenant, $billQuery, $paidAmount, $payload);
+            $status = self::settleInTransaction($channel, $reference, $tenant, $billQuery, $paidAmount, $payload, $reusableBill);
             in_array($status, [self::PROCESSED, self::DUPLICATE], true) ? $connection->commit() : $connection->rollBack();
 
             return $status;
@@ -125,7 +127,7 @@ class SnapNotification
         }
     }
 
-    private static function settleInTransaction(string $channel, string $reference, ?string $tenant, Builder $billQuery, mixed $paidAmount, array $payload): string
+    private static function settleInTransaction(string $channel, string $reference, ?string $tenant, Builder $billQuery, mixed $paidAmount, array $payload, bool $reusableBill): string
     {
         $inserted = BriPaymentNotification::query()->insertOrIgnore([
             'channel' => $channel,
@@ -144,7 +146,7 @@ class SnapNotification
             return config('bri.require_stored_bill', true) ? self::NOT_FOUND : self::PROCESSED;
         }
 
-        if ($bill->status === 'PAID') {
+        if ($bill->status === 'PAID' && ! $reusableBill) {
             return self::DUPLICATE;
         }
 
