@@ -1,0 +1,1121 @@
+{
+    "info": {
+        "description": "Laravel package for Bank BRI payments: QRIS MPM Dynamic (SNAP) + BRIVA Virtual Account (Non-SNAP) with push notification handlers.",
+        "title": "elgibor-solution/laravel-payment-bri",
+        "version": "3.x"
+    },
+    "openapi": "3.1.2",
+    "paths": {
+        "/bri/get-signature": {
+            "post": {
+                "description": "Registered only when `bri.signature_helper.enabled` is true (off by default). Requires a B2B access token\nas `Authorization: Bearer <token>` (`auth.b2b` middleware). Signs the raw request body for the given\nendpoint and method with the calling client's secret.",
+                "operationId": "bri.briva.signature",
+                "parameters": [
+                    {
+                        "description": "Timestamp to sign.",
+                        "in": "header",
+                        "name": "X-TIMESTAMP",
+                        "required": true,
+                        "schema": {}
+                    },
+                    {
+                        "description": "Path of the request being signed.",
+                        "in": "header",
+                        "name": "EndpoinUrl",
+                        "required": true,
+                        "schema": {}
+                    },
+                    {
+                        "description": "HTTP method of the request being signed.",
+                        "in": "header",
+                        "name": "HttpMethod",
+                        "required": true,
+                        "schema": {}
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "X-SIGNATURE": {
+                                            "description": "4. HMAC-SHA512 → BASE64",
+                                            "type": "string"
+                                        },
+                                        "X-TIMESTAMP": {
+                                            "type": [
+                                                "string",
+                                                "array",
+                                                "null"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "X-TIMESTAMP",
+                                        "X-SIGNATURE"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "responseCode": {
+                                            "const": "4003401",
+                                            "type": "string"
+                                        },
+                                        "responseMessage": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "responseCode",
+                                        "responseMessage"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                },
+                "summary": "Generate a SNAP request signature (sandbox helper)",
+                "tags": [
+                    "AuthTokenB2B"
+                ]
+            }
+        },
+        "/bri/qris/notify": {
+            "post": {
+                "description": "Only `latestTransactionStatus` `00` settles the stored bill (matched by `originalPartnerReferenceNo`,\namount checked) and fires `QrisPaymentPaid` once; other statuses are forwarded as events only.\nRequires the B2B access token from `POST bri/snap/v1.0/access-token/b2b` as `Authorization: Bearer <token>` (`auth.b2b` middleware). `X-SIGNATURE` = base64(HMAC-SHA512(client secret, `METHOD:path:token:sha256(body):X-TIMESTAMP`)).\n\nWebhook: unauthenticated, verified by the `X-SIGNATURE` signature header.",
+                "operationId": "bri.qris.notify",
+                "parameters": [
+                    {
+                        "description": "ISO 8601 timestamp used in the signature; must be within the freshness window.",
+                        "in": "header",
+                        "name": "X-TIMESTAMP",
+                        "required": true,
+                        "schema": {}
+                    },
+                    {
+                        "in": "header",
+                        "name": "X-SIGNATURE",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "accountType": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "additionalInfo": {
+                                        "items": {
+                                            "type": "string"
+                                        },
+                                        "type": [
+                                            "array",
+                                            "null"
+                                        ]
+                                    },
+                                    "amount": {
+                                        "properties": {
+                                            "currency": {
+                                                "maxLength": 3,
+                                                "minLength": 3,
+                                                "type": "string"
+                                            },
+                                            "value": {
+                                                "minimum": 0,
+                                                "type": "number"
+                                            }
+                                        },
+                                        "required": [
+                                            "value",
+                                            "currency"
+                                        ],
+                                        "type": "object"
+                                    },
+                                    "bankCode": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "customerNumber": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "destinationAccountName": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "latestTransactionStatus": {
+                                        "enum": [
+                                            "00",
+                                            "01",
+                                            "02",
+                                            "03",
+                                            "04",
+                                            "05",
+                                            "06",
+                                            "07",
+                                            null
+                                        ],
+                                        "maxLength": 2,
+                                        "minLength": 2,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "originalPartnerReferenceNo": {
+                                        "type": "string"
+                                    },
+                                    "originalReferenceNo": {
+                                        "type": "string"
+                                    },
+                                    "transactionStatusDesc": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "originalReferenceNo",
+                                    "originalPartnerReferenceNo",
+                                    "amount"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "additionalInfo": {
+                                            "additionalProperties": {},
+                                            "type": "object"
+                                        },
+                                        "responseCode": {
+                                            "type": "string"
+                                        },
+                                        "responseMessage": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "responseCode",
+                                        "responseMessage",
+                                        "additionalInfo"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Accepted. Also returned for an exact repeat (no-op). Error replies (400/401/404) use the same shape with SNAP error codes."
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "items": {},
+                                    "type": "array"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "items": {},
+                                    "type": "array"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "items": {},
+                                    "type": "array"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                },
+                "security": [],
+                "summary": "Receive a QRIS MPM payment notification from BRI",
+                "tags": [
+                    "QrisNotification"
+                ],
+                "x-signature-header": "X-SIGNATURE"
+            }
+        },
+        "/bri/snap/v1.0/access-token/b2b": {
+            "post": {
+                "description": "BRI calls this before sending notifications. `X-SIGNATURE` must be base64 RSA-SHA256 of\n`X-CLIENT-KEY|X-TIMESTAMP`, verified with the configured BRI QRIS or BRIVA public key. The returned\ntoken is valid for 1 hour on the notify routes.\n\nWebhook: unauthenticated, verified by the `X-SIGNATURE` signature header.",
+                "operationId": "bri.briva.notify_auth",
+                "parameters": [
+                    {
+                        "description": "Client id registered in `bri_clients`.",
+                        "in": "header",
+                        "name": "X-CLIENT-KEY",
+                        "required": true,
+                        "schema": {}
+                    },
+                    {
+                        "description": "ISO 8601 timestamp with offset, e.g. 2026-01-01T10:00:00+07:00; must be fresh.",
+                        "in": "header",
+                        "name": "X-TIMESTAMP",
+                        "required": true,
+                        "schema": {}
+                    },
+                    {
+                        "in": "header",
+                        "name": "X-SIGNATURE",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "accessToken": {
+                                            "type": "string"
+                                        },
+                                        "expiresIn": {
+                                            "const": 3600,
+                                            "type": "integer"
+                                        },
+                                        "tokenType": {
+                                            "const": "BearerToken",
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "accessToken",
+                                        "tokenType",
+                                        "expiresIn"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "properties": {
+                                                "responseCode": {
+                                                    "const": "4007301",
+                                                    "type": "string"
+                                                },
+                                                "responseMessage": {
+                                                    "const": "Invalid Field Format",
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "responseCode",
+                                                "responseMessage"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        {
+                                            "properties": {
+                                                "responseCode": {
+                                                    "const": "4007300",
+                                                    "type": "string"
+                                                },
+                                                "responseMessage": {
+                                                    "const": "Bad Request",
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "responseCode",
+                                                "responseMessage"
+                                            ],
+                                            "type": "object"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "properties": {
+                                                "responseCode": {
+                                                    "const": "4017300",
+                                                    "type": "string"
+                                                },
+                                                "responseMessage": {
+                                                    "const": "Unauthorized Signature",
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "responseCode",
+                                                "responseMessage"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        {
+                                            "properties": {
+                                                "responseCode": {
+                                                    "const": "4017300",
+                                                    "type": "string"
+                                                },
+                                                "responseMessage": {
+                                                    "const": "Unauthorized Client",
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "responseCode",
+                                                "responseMessage"
+                                            ],
+                                            "type": "object"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                },
+                "security": [],
+                "summary": "Issue a SNAP B2B access token to BRI",
+                "tags": [
+                    "AuthTokenB2B"
+                ],
+                "x-signature-header": "X-SIGNATURE"
+            }
+        },
+        "/bri/snap/v1.0/transfer-va/notify-payment-intrabank": {
+            "post": {
+                "description": "Settles the stored VA bill (matched by `virtualAccountNo`, amount checked against\n`additionalInfo.paymentAmount`) and fires the BRIVA event once per `virtualAccountNo` + `paymentRequestId`.\nRequires the B2B access token from `POST bri/snap/v1.0/access-token/b2b` as `Authorization: Bearer <token>` (`auth.b2b` middleware). `X-SIGNATURE` = base64(HMAC-SHA512(client secret, `METHOD:path:token:sha256(body):X-TIMESTAMP`)).\n\nWebhook: unauthenticated, verified by the `X-SIGNATURE` signature header.",
+                "operationId": "bri.briva.notify",
+                "parameters": [
+                    {
+                        "description": "ISO 8601 timestamp used in the signature; must be within the freshness window.",
+                        "in": "header",
+                        "name": "X-TIMESTAMP",
+                        "required": true,
+                        "schema": {}
+                    },
+                    {
+                        "description": "Used as the idempotency id when `paymentRequestId` is absent.",
+                        "in": "header",
+                        "name": "X-EXTERNAL-ID",
+                        "schema": {}
+                    },
+                    {
+                        "in": "header",
+                        "name": "X-SIGNATURE",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "additionalInfo": {
+                                        "description": "Must contain `paymentAmount`, the paid amount.",
+                                        "properties": {
+                                            "paymentAmount": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "required": [
+                                            "paymentAmount"
+                                        ],
+                                        "type": "object"
+                                    },
+                                    "paymentRequestId": {
+                                        "description": "BRI payment request id (idempotency key with the VA).",
+                                        "type": "string"
+                                    },
+                                    "virtualAccountNo": {
+                                        "description": "Paid virtual account number (spaces ignored).",
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "virtualAccountNo",
+                                    "additionalInfo"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "responseCode": {
+                                            "type": "string"
+                                        },
+                                        "responseMessage": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "responseCode",
+                                        "responseMessage"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Accepted. Also returned for an exact repeat (no-op). Error replies (400/401/404) use the same shape with SNAP error codes."
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "items": {},
+                                    "type": "array"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "items": {},
+                                    "type": "array"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "items": {},
+                                    "type": "array"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                },
+                "security": [],
+                "summary": "Receive a BRIVA payment notification from BRI",
+                "tags": [
+                    "BrivaNotification"
+                ],
+                "x-signature-header": "X-SIGNATURE"
+            }
+        },
+        "/bri/{tenant}/get-signature": {
+            "post": {
+                "description": "Registered only when `bri.signature_helper.enabled` is true (off by default). Requires a B2B access token\nas `Authorization: Bearer <token>` (`auth.b2b` middleware). Signs the raw request body for the given\nendpoint and method with the calling client's secret.",
+                "operationId": "bri.briva.signature-tenant",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenant",
+                        "required": true,
+                        "schema": {
+                            "default": null,
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Timestamp to sign.",
+                        "in": "header",
+                        "name": "X-TIMESTAMP",
+                        "required": true,
+                        "schema": {}
+                    },
+                    {
+                        "description": "Path of the request being signed.",
+                        "in": "header",
+                        "name": "EndpoinUrl",
+                        "required": true,
+                        "schema": {}
+                    },
+                    {
+                        "description": "HTTP method of the request being signed.",
+                        "in": "header",
+                        "name": "HttpMethod",
+                        "required": true,
+                        "schema": {}
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "X-SIGNATURE": {
+                                            "description": "4. HMAC-SHA512 → BASE64",
+                                            "type": "string"
+                                        },
+                                        "X-TIMESTAMP": {
+                                            "type": [
+                                                "string",
+                                                "array",
+                                                "null"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "X-TIMESTAMP",
+                                        "X-SIGNATURE"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "responseCode": {
+                                            "const": "4003401",
+                                            "type": "string"
+                                        },
+                                        "responseMessage": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "responseCode",
+                                        "responseMessage"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                },
+                "summary": "Generate a SNAP request signature (sandbox helper)",
+                "tags": [
+                    "AuthTokenB2B"
+                ]
+            }
+        },
+        "/bri/{tenant}/snap/v1.0/access-token/b2b": {
+            "post": {
+                "description": "BRI calls this before sending notifications. `X-SIGNATURE` must be base64 RSA-SHA256 of\n`X-CLIENT-KEY|X-TIMESTAMP`, verified with the configured BRI QRIS or BRIVA public key. The returned\ntoken is valid for 1 hour on the notify routes.\n\nWebhook: unauthenticated, verified by the `X-SIGNATURE` signature header.",
+                "operationId": "bri.briva.notify_tenant_auth",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenant",
+                        "required": true,
+                        "schema": {
+                            "default": null,
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Client id registered in `bri_clients`.",
+                        "in": "header",
+                        "name": "X-CLIENT-KEY",
+                        "required": true,
+                        "schema": {}
+                    },
+                    {
+                        "description": "ISO 8601 timestamp with offset, e.g. 2026-01-01T10:00:00+07:00; must be fresh.",
+                        "in": "header",
+                        "name": "X-TIMESTAMP",
+                        "required": true,
+                        "schema": {}
+                    },
+                    {
+                        "in": "header",
+                        "name": "X-SIGNATURE",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "accessToken": {
+                                            "type": "string"
+                                        },
+                                        "expiresIn": {
+                                            "const": 3600,
+                                            "type": "integer"
+                                        },
+                                        "tokenType": {
+                                            "const": "BearerToken",
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "accessToken",
+                                        "tokenType",
+                                        "expiresIn"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "properties": {
+                                                "responseCode": {
+                                                    "const": "4007301",
+                                                    "type": "string"
+                                                },
+                                                "responseMessage": {
+                                                    "const": "Invalid Field Format",
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "responseCode",
+                                                "responseMessage"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        {
+                                            "properties": {
+                                                "responseCode": {
+                                                    "const": "4007300",
+                                                    "type": "string"
+                                                },
+                                                "responseMessage": {
+                                                    "const": "Bad Request",
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "responseCode",
+                                                "responseMessage"
+                                            ],
+                                            "type": "object"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "properties": {
+                                                "responseCode": {
+                                                    "const": "4017300",
+                                                    "type": "string"
+                                                },
+                                                "responseMessage": {
+                                                    "const": "Unauthorized Signature",
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "responseCode",
+                                                "responseMessage"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        {
+                                            "properties": {
+                                                "responseCode": {
+                                                    "const": "4017300",
+                                                    "type": "string"
+                                                },
+                                                "responseMessage": {
+                                                    "const": "Unauthorized Client",
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "responseCode",
+                                                "responseMessage"
+                                            ],
+                                            "type": "object"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                },
+                "security": [],
+                "summary": "Issue a SNAP B2B access token to BRI",
+                "tags": [
+                    "AuthTokenB2B"
+                ],
+                "x-signature-header": "X-SIGNATURE"
+            }
+        },
+        "/bri/{tenant}/snap/v1.0/transfer-va/notify-payment-intrabank": {
+            "post": {
+                "description": "Settles the stored VA bill (matched by `virtualAccountNo`, amount checked against\n`additionalInfo.paymentAmount`) and fires the BRIVA event once per `virtualAccountNo` + `paymentRequestId`. Scoped to `{tenant}` (client and bill must belong to it).\nRequires the B2B access token from `POST bri/snap/v1.0/access-token/b2b` as `Authorization: Bearer <token>` (`auth.b2b` middleware). `X-SIGNATURE` = base64(HMAC-SHA512(client secret, `METHOD:path:token:sha256(body):X-TIMESTAMP`)).\n\nWebhook: unauthenticated, verified by the `X-SIGNATURE` signature header.",
+                "operationId": "bri.briva.notify_tenant",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenant",
+                        "required": true,
+                        "schema": {
+                            "default": null,
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "description": "ISO 8601 timestamp used in the signature; must be within the freshness window.",
+                        "in": "header",
+                        "name": "X-TIMESTAMP",
+                        "required": true,
+                        "schema": {}
+                    },
+                    {
+                        "description": "Used as the idempotency id when `paymentRequestId` is absent.",
+                        "in": "header",
+                        "name": "X-EXTERNAL-ID",
+                        "schema": {}
+                    },
+                    {
+                        "in": "header",
+                        "name": "X-SIGNATURE",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "additionalInfo": {
+                                        "description": "Must contain `paymentAmount`, the paid amount.",
+                                        "properties": {
+                                            "paymentAmount": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "required": [
+                                            "paymentAmount"
+                                        ],
+                                        "type": "object"
+                                    },
+                                    "paymentRequestId": {
+                                        "description": "BRI payment request id (idempotency key with the VA).",
+                                        "type": "string"
+                                    },
+                                    "virtualAccountNo": {
+                                        "description": "Paid virtual account number (spaces ignored).",
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "virtualAccountNo",
+                                    "additionalInfo"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "responseCode": {
+                                            "type": "string"
+                                        },
+                                        "responseMessage": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "responseCode",
+                                        "responseMessage"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Accepted. Also returned for an exact repeat (no-op). Error replies (400/401/404) use the same shape with SNAP error codes."
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "items": {},
+                                    "type": "array"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "items": {},
+                                    "type": "array"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "items": {},
+                                    "type": "array"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                },
+                "security": [],
+                "summary": "Receive a BRIVA payment notification from BRI for a tenant",
+                "tags": [
+                    "BrivaNotificationMultipleTenant"
+                ],
+                "x-signature-header": "X-SIGNATURE"
+            }
+        },
+        "/bri/{tenant}/snap/v1.1/qr/qr-mpm-notify": {
+            "post": {
+                "description": "Same body, validation and settlement as `POST bri/qris/notify`, scoped to `{tenant}` (client and bill\nmust belong to it). Requires the B2B access token from `POST bri/snap/v1.0/access-token/b2b` as `Authorization: Bearer <token>` (`auth.b2b` middleware). `X-SIGNATURE` = base64(HMAC-SHA512(client secret, `METHOD:path:token:sha256(body):X-TIMESTAMP`)).\n\nWebhook: unauthenticated, verified by the `X-SIGNATURE` signature header.",
+                "operationId": "bri.qris.notify_tenant",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenant",
+                        "required": true,
+                        "schema": {
+                            "default": null,
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "description": "ISO 8601 timestamp used in the signature; must be within the freshness window.",
+                        "in": "header",
+                        "name": "X-TIMESTAMP",
+                        "required": true,
+                        "schema": {}
+                    },
+                    {
+                        "in": "header",
+                        "name": "X-SIGNATURE",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "additionalInfo": {
+                                        "additionalProperties": {},
+                                        "description": "Echoed back in the reply.",
+                                        "type": "object"
+                                    },
+                                    "amount": {
+                                        "description": "Paid amount: `{value, currency}`.",
+                                        "properties": {
+                                            "currency": {
+                                                "type": "string"
+                                            },
+                                            "value": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "required": [
+                                            "value",
+                                            "currency"
+                                        ],
+                                        "type": "object"
+                                    },
+                                    "latestTransactionStatus": {
+                                        "description": "`00` = paid; 01-07 other statuses.",
+                                        "type": "string"
+                                    },
+                                    "originalPartnerReferenceNo": {
+                                        "description": "Merchant reference of the stored QRIS bill.",
+                                        "type": "string"
+                                    },
+                                    "originalReferenceNo": {
+                                        "description": "BRI transaction reference (idempotency key).",
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "originalReferenceNo",
+                                    "originalPartnerReferenceNo",
+                                    "amount"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "additionalInfo": {
+                                            "additionalProperties": {},
+                                            "type": "object"
+                                        },
+                                        "responseCode": {
+                                            "type": "string"
+                                        },
+                                        "responseMessage": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "responseCode",
+                                        "responseMessage",
+                                        "additionalInfo"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Accepted. Also returned for an exact repeat (no-op). Error replies (400/401/404) use the same shape with SNAP error codes."
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "items": {},
+                                    "type": "array"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "items": {},
+                                    "type": "array"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "items": {},
+                                    "type": "array"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                },
+                "security": [],
+                "summary": "Receive a QRIS MPM payment notification from BRI for a tenant",
+                "tags": [
+                    "QrisNotificationMultipleTenant"
+                ],
+                "x-signature-header": "X-SIGNATURE"
+            }
+        }
+    }
+}

@@ -2,6 +2,7 @@
 
 namespace ESolution\BriPayments\Http\Controllers;
 
+use Dedoc\Scramble\Attributes\HeaderParameter;
 use Illuminate\Routing\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -12,7 +13,15 @@ use ESolution\BriPayments\Support\SnapNotification;
 
 class AuthTokenB2BController extends Controller
 {
-    
+    /**
+     * Issue a SNAP B2B access token to BRI.
+     *
+     * BRI calls this before sending notifications. `X-SIGNATURE` must be base64 RSA-SHA256 of
+     * `X-CLIENT-KEY|X-TIMESTAMP`, verified with the configured BRI QRIS or BRIVA public key. The returned
+     * token is valid for 1 hour on the notify routes.
+     */
+    #[HeaderParameter('X-CLIENT-KEY', 'Client id registered in `bri_clients`.', required: true)]
+    #[HeaderParameter('X-TIMESTAMP', 'ISO 8601 timestamp with offset, e.g. 2026-01-01T10:00:00+07:00; must be fresh.', required: true)]
     public function handle(Request $request, $tenant = null)
     {
         $clientId  = $request->header('X-CLIENT-KEY');
@@ -142,6 +151,16 @@ class AuthTokenB2BController extends Controller
     }
 
 
+    /**
+     * Generate a SNAP request signature (sandbox helper).
+     *
+     * Registered only when `bri.signature_helper.enabled` is true (off by default). Requires a B2B access token
+     * as `Authorization: Bearer <token>` (`auth.b2b` middleware). Signs the raw request body for the given
+     * endpoint and method with the calling client's secret.
+     */
+    #[HeaderParameter('X-TIMESTAMP', 'Timestamp to sign.', required: true)]
+    #[HeaderParameter('EndpoinUrl', 'Path of the request being signed.', required: true)]
+    #[HeaderParameter('HttpMethod', 'HTTP method of the request being signed.', required: true)]
     public function getSignature(Request $request, $tenant = null)
     {
         // Ambil header
