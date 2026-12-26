@@ -33,15 +33,15 @@ class BriPaymentsServiceProvider extends ServiceProvider
         // ✅ Register Middleware
         $this->app['router']->aliasMiddleware('auth.b2b', AuthB2BMiddleware::class);
 
-        // ✅ Publish Config
-        $this->publishes([
-            __DIR__ . '/../config/bri.php' => config_path('bri.php'),
-        ], 'bri-payments-config');
+        // Publish tags: bri-config / bri-migrations (standard); bri-payments-* kept as deprecated aliases, removed next major.
+        $config = [__DIR__ . '/../config/bri.php' => config_path('bri.php')];
+        $this->publishes($config, 'bri-config');
+        $this->publishes($config, 'bri-payments-config');
 
-        // ✅ Publish Migrations
-        $this->publishes([
-            __DIR__ . '/../database/migrations/' => database_path('migrations'),
-        ], 'bri-payments-migrations');
+        // Migrations are publish-only (not auto-loaded).
+        $migrations = [__DIR__ . '/../database/migrations/' => database_path('migrations')];
+        $this->publishes($migrations, 'bri-migrations');
+        $this->publishes($migrations, 'bri-payments-migrations');
 
         // Signature helper for sandbox testing only; off by default.
         if (config('bri.signature_helper.enabled', false)) {

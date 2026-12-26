@@ -51,10 +51,18 @@ It is designed to be production-friendly, with clear signatures, headers, and ti
 ```bash
 composer require elgibor-solution/laravel-payment-bri
 
-php artisan vendor:publish   --provider="ESolution\BriPayments\BriPaymentsServiceProvider"   --tag=bri-payments-config
+php artisan vendor:publish --tag=bri-config
+php artisan vendor:publish --tag=bri-migrations
+php artisan migrate
 ```
 
-This publishes a config file at `config/bri.php`.
+This publishes `config/bri.php` and the migrations. Migrations are **publish-only** (not auto-loaded), so always run
+`vendor:publish --tag=bri-migrations` then `migrate`, also after upgrading to a version that adds a migration.
+
+> The old tags `bri-payments-config` / `bri-payments-migrations` still work but are **deprecated** and will be removed
+> in the next major. Use `bri-config` / `bri-migrations`.
+
+See [AGENTS.md](AGENTS.md) for a compact reference (API, routes, events, invariants).
 
 ---
 
@@ -352,7 +360,7 @@ class VaController
 
 ## Production Notes & Security
 
-- Run migrations after upgrading: `bri_payment_notifications` is required for idempotency.
+- After upgrading run `php artisan vendor:publish --tag=bri-migrations` then `php artisan migrate` (publish-only migrations): `bri_payment_notifications` is required for idempotency.
 - B2B access tokens issued to BRI are stored as SHA-256 hashes.
 - The old `bri/get-signature-auth` helper is removed. The symmetric `bri/get-signature` helper is only
   registered when `BRI_SIGNATURE_HELPER=true` — never enable it in production.
@@ -380,7 +388,7 @@ class VaController
   `RuntimeException`, so existing `catch (RuntimeException)` still works).
 - Migrations are publish-only. Publish the new one, then migrate:
   ```bash
-  php artisan vendor:publish --tag=bri-payments-migrations
+  php artisan vendor:publish --tag=bri-migrations   # or the deprecated bri-payments-migrations
   php artisan migrate
   ```
   This adds the indexed `bri_va_payment_logs.bri_va_number_clean` column and backfills it.
@@ -394,7 +402,7 @@ class VaController
 ### 1.x → 2.0
 
 - Requires Laravel 12 or 13.
-- Run `php artisan migrate` (new `bri_payment_notifications` table). Re-publish the config or add
+- Run `php artisan vendor:publish --tag=bri-migrations` then `php artisan migrate` (new `bri_payment_notifications` table). Re-publish the config or add
   `connection`, `signature_tolerance`, `require_stored_bill`, `signature_helper` keys. Models now use
   `bri.connection` (null = default connection) instead of `env('DB_CONNECTION')`; under tenancy set
   `BRI_DB_CONNECTION` to your central connection.
