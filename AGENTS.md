@@ -13,8 +13,11 @@ php artisan migrate
 
 - Migrations are **publish-only** (the provider does not auto-load them): run `vendor:publish --tag=bri-migrations` then `migrate`, again after every upgrade that adds a migration.
 - `bri-payments-config` / `bri-payments-migrations` still work: deprecated aliases of the tags above, removed in the next major.
-- Tables: `bri_clients`, `bri_access_tokens`, `bri_va_payment_logs`, `bri_qris_payment_logs`, `bri_payment_notifications` on `bri.connection` (null = default; under tenancy set `BRI_DB_CONNECTION` to the central connection).
-- Required env: `BRI_BASE_URL` (no default; `https://partner.api.bri.co.id` or `https://sandbox.partner.api.bri.co.id`), `BRI_CLIENT_ID`, `BRI_CLIENT_SECRET`; QRIS `BRI_SNAP_PARTNER_ID`, `BRI_SNAP_MERCHANT_ID`, `BRI_SNAP_TERMINAL_ID`, `BRI_SNAP_PRIVATE_KEY_PATH`, `BRI_SNAP_PUBLIC_KEY_PATH`; BRIVA `BRI_BRIVA_INSTITUTION_CODE`, `BRI_BRIVA_NUMBER`, `BRI_BRIVA_SNAP_PUBLIC_KEY_PATH`.
+- Tables: `bri_clients`, `bri_access_tokens`, `bri_va_payment_logs`, `bri_qris_payment_logs`, `bri_payment_notifications`. Models and the `auth.b2b` middleware use `bri.connection` (null = default; under tenancy set `BRI_DB_CONNECTION` to the central connection). The migrations themselves set **no connection**: under tenancy run them on the central DB with `php artisan migrate --database=<central>`.
+- The `bri_clients` create migration calls `Schema::dropIfExists('bri_clients')` before creating it: never re-run it on a database that has client rows.
+- Required env: `BRI_BASE_URL` (no default; `https://partner.api.bri.co.id` or `https://sandbox.partner.api.bri.co.id`), `BRI_CLIENT_ID`, `BRI_CLIENT_SECRET`; QRIS `BRI_SNAP_PARTNER_ID`, `BRI_SNAP_MERCHANT_ID`, `BRI_SNAP_TERMINAL_ID`, `BRI_SNAP_PUBLIC_KEY_PATH` (verifies BRI's token-request signature, path relative to `base_path()`); BRIVA Non-SNAP `BRI_BRIVA_INSTITUTION_CODE`, `BRI_BRIVA_NUMBER`; `BRI_BRIVA_SNAP_PUBLIC_KEY_PATH` (BRI token-request signature on BRIVA).
+- **SNAP private key (outbound B2B token signing)**: `SnapSignature` reads `common.private_key` (PEM string) or else `common.private_key_path` (relative to `base_path()`), and falls back to `base_path('/private.key.pem')`. Neither key is in the shipped config and no env var maps to them: set `bri.common.private_key(_path)` in your published `config/bri.php`, or use a `bri_clients.private_key` row (tenant clients). `BRI_SNAP_PRIVATE_KEY_PATH` maps to `bri.qris.private_key_path`, which **nothing reads**.
+- **BRIVA SNAP** (`BrivaSnapClient`) needs `briva.partner_service_id`, `briva.partner_id`, `briva.channel_id`, which only come from a `bri_clients` row (`briva_partner_service_id`, `briva_partner_id`, `briva_channel_id`) via `BriConfig::for($tenant)`. There is no env/config fallback: create a `bri_clients` row for the tenant (or `default`) before using it.
 - BRIVA SNAP customer numbers use `Cache::increment`: use a shared atomic cache store (redis, memcached, database) with several workers.
 
 ## Public API
@@ -72,13 +75,13 @@ None. All routes are provider-facing and authenticated by B2B token + signature;
 ### Callback behaviour
 
 - **Signature verification** before any DB write or event: `X-TIMESTAMP` within `signature_tolerance`; `X-SIGNATURE` = `base64(HMAC-SHA512(client_secret, POST:path:accessToken:sha256(minify(body)):X-TIMESTAMP))`, `hash_equals`, raw body first. Tenant routes require the token's client to belong to `{tenant}`; single-tenant routes accept only clients/bills without a tenant. Failure = `401`, nothing recorded.
-- **Idempotency key**: `bri_payment_notifications` unique (`channel`, `tenant_id`, `reference`); `reference` = BRIVA `{virtualAccountNo}:{paymentRequestId}`, QRIS `originalReferenceNo`. A repeat, or any notification for a bill already `PAID`, returns success with no side effects.
+- **Idempotency key**: `bri_payment_notifications` unique (`channel`, `tenant_id`, `reference`); `reference` = BRIVA `{virtualAccountNo}:{paymentRequestId}` (VA number with spaces stripped; when the body has no `paymentRequestId` the `X-EXTERNAL-ID` header is used instead; neither present = `400`), QRIS `originalReferenceNo`. BRIVA bills are matched on the space-stripped `bri_va_payment_logs.bri_va_number_clean`. A repeat, or any notification for a bill already `PAID`, returns success with no side effects.
 - **Amount check**: paid amount (BRIVA `additionalInfo.paymentAmount`, QRIS `amount.value`) must equal the stored bill `amount` (bcmath, 2 dp; JSON floats accepted only if exact). Unknown bill → `404xx12`, mismatch → `404xx13`, both rolled back so BRI may retry. With `require_stored_bill=false` and no stored bill, the event fires **without** an amount check.
-- **Payment request id**: BRIVA `paymentRequestId` (with `virtualAccountNo`), QRIS `originalPartnerReferenceNo` (= the `partnerReferenceNo` you passed to `generateQr`, `bri_qris_payment_logs.reff_id`).
+- **Payment request id**: BRIVA `paymentRequestId` (falls back to the `X-EXTERNAL-ID` header; with the space-stripped `virtualAccountNo`), QRIS `originalPartnerReferenceNo` (= the `partnerReferenceNo` you passed to `generateQr`, `bri_qris_payment_logs.reff_id`).
 
 ### Accounting journals (app responsibility)
 
-There is no payment-to-accounting bridge package (company decision). Apps write their own journals in a listener on the paid events above, keyed on the payment request id (BRIVA `virtualAccountNo:paymentRequestId`, QRIS `originalPartnerReferenceNo`), e.g. a unique journal reference, so a replay can never post twice. Use amounts as decimal strings with bcmath.
+There is no payment-to-accounting bridge package (company decision). Apps write their own journals in a listener on the paid events above, keyed on the payment request id (BRIVA `str_replace(' ', '', virtualAccountNo) . ':' . paymentRequestId`, using the `X-EXTERNAL-ID` header from `$event->headers` when `paymentRequestId` is absent; QRIS `originalPartnerReferenceNo`), e.g. a unique journal reference, so a replay can never post twice. Use amounts as decimal strings with bcmath.
 
 ## Testing in apps
 
@@ -98,7 +101,7 @@ No fake yet. Outbound: `Http::fake` for `BRI_BASE_URL` (e.g. `https://sandbox.pa
 
 ## Working on this repo
 
-- `composer test` (PHPUnit + Orchestra Testbench), `composer validate --strict`, `composer audit`.
+- `composer install`, then `composer test` (PHPUnit + Orchestra Testbench), `composer validate --strict`, `composer audit`.
 - Tests in `tests/` (base `tests/TestCase.php`).
 - CI (`.github/workflows/ci.yml`): PHP 8.3 / Laravel 12 and PHP 8.4 / Laravel 13.
 - Versioning: SemVer, tags without prefix (e.g. `3.0.0`). Every change gets a `CHANGELOG.md` entry. Breaking change = next major + README "Upgrading".
