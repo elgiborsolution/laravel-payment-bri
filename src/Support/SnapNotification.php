@@ -72,6 +72,12 @@ class SnapNotification
     }
 
     /** Single-tenant routes (tenant null) accept only clients/bills without a tenant ('' / null / 'default'). */
+    /** The notification payload as handed to events (and serialized with queued listeners): without additionalInfo.passApp. */
+    public static function withoutSecrets(array $payload): array
+    {
+        return \Illuminate\Support\Arr::except($payload, 'additionalInfo.passApp');
+    }
+
     public static function isSingleTenant(?string $tenant): bool
     {
         return in_array($tenant, [null, '', 'default'], true);

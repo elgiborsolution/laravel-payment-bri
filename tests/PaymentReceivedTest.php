@@ -113,18 +113,28 @@ class PaymentReceivedTest extends TestCase
         Log::shouldHaveReceived('warning')->withArgs(fn ($message, $context) => str_contains($message, 'more than 2 decimals') && $context['amount'] === '10000.001')->once();
     }
 
-    public function test_raw_never_carries_pass_app(): void
+    public function test_events_never_carry_pass_app_not_even_serialized_for_queued_listeners(): void
     {
         BriFake::client('t1');
-        $bill = BriVaPaymentLog::create(['tenant_id' => 't1', 'customer_no' => '0000000000001', 'bri_va_number' => '   777770000000000001', 'amount' => '50000', 'status' => 'WAITING_PAYMENT']);
+        $notified = [];
+        Event::listen(QrisPaymentNotified::class, function (QrisPaymentNotified $e) use (&$notified) {
+            $notified[] = $e;
+        });
+        $va = BriVaPaymentLog::create(['tenant_id' => 't1', 'customer_no' => '0000000000001', 'bri_va_number' => '   777770000000000001', 'amount' => '50000', 'status' => 'WAITING_PAYMENT']);
+        $qris = BriQrisPaymentLog::create(['reff_id' => 'INV-P', 'amount' => '10000.00', 'status' => 'WAITING_PAYMENT']);
 
-        BriCallback::brivaPaid($bill, ['paymentRequestId' => 'PAY-1', 'additionalInfo' => ['paymentAmount' => '50000.00', 'passApp' => 'SECRET-PASS']])->send($this)->assertOk();
+        BriCallback::brivaPaid($va, ['paymentRequestId' => 'PAY-1', 'additionalInfo' => ['paymentAmount' => '50000.00', 'passApp' => 'SECRET-PASS']])->send($this)->assertOk();
+        BriCallback::qrisPaid($qris, ['additionalInfo' => ['passApp' => 'SECRET-PASS']])->send($this)->assertOk();
 
-        $this->assertCount(1, $this->received);
-        $raw = $this->received[0]->raw();
-        $this->assertArrayNotHasKey('passApp', $raw['additionalInfo']);
-        $this->assertSame('50000.00', $raw['additionalInfo']['paymentAmount']);
-        $this->assertStringNotContainsString('SECRET-PASS', json_encode($raw));
+        $this->assertCount(2, $this->received);
+        $this->assertCount(1, $notified);
+        $this->assertSame('50000.00', $this->received[0]->raw()['additionalInfo']['paymentAmount']);
+        foreach ([...$this->received, ...$notified] as $event) {
+            $serialized = serialize($event); // what a ShouldQueue listener stores in the jobs table / Redis
+            $this->assertStringNotContainsString('passApp', $serialized, $event::class);
+            $this->assertStringNotContainsString('SECRET-PASS', $serialized, $event::class);
+            $this->assertStringNotContainsString('passApp', json_encode($event->payload), $event::class);
+        }
     }
 
     public function test_removed_events_are_gone(): void

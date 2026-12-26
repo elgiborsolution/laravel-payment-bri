@@ -5,6 +5,7 @@ namespace ESolution\BriPayments\Events;
 use DateTimeImmutable;
 use ElgiborSolution\Support\Payments\PaymentReceived;
 use ESolution\BriPayments\Events\Concerns\SnapshotsPayment;
+use ESolution\BriPayments\Support\SnapNotification;
 
 /**
  * A verified, first-time BRIVA payment, fired once after the idempotency row committed, on single-tenant
@@ -28,13 +29,17 @@ class BrivaPaymentPaid implements PaymentReceived
     /**
      * @param  string  $reference  idempotency reference "{virtualAccountNo without spaces}:{paymentRequestId or X-EXTERNAL-ID}"
      */
+    /** @var array<string, mixed> verified notification body without additionalInfo.passApp */
+    public readonly array $payload;
+
     public function __construct(
-        public readonly array $payload,
+        array $payload,
         public readonly array $headers,
         public readonly string $reference,
         public readonly ?string $tenant = null,
         public readonly bool $billVerified = true,
     ) {
+        $this->payload = SnapNotification::withoutSecrets($payload);
         $this->channel = 'va';
         // BRI notify-payment-intrabank: the paid amount is additionalInfo.paymentAmount; the payload has no currency.
         $this->amount = self::normalizeAmount($payload['additionalInfo']['paymentAmount'] ?? null);

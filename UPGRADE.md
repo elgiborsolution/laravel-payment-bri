@@ -98,6 +98,9 @@ String/class listeners on removed events stop firing (Laravel matches by class a
   `originalReferenceNo` (the notifications' idempotency references). `amount()` comes from
   `additionalInfo.paymentAmount` (BRIVA) / `amount.value` (QRIS). `tenant()` is null for `''`/`'default'`
   (the `$tenant` property keeps the raw route value). `verified()` = `$billVerified`.
+- `$payload` of `BrivaPaymentPaid`, `QrisPaymentPaid` and `QrisPaymentNotified` (and `raw()`) no longer contains
+  `additionalInfo.passApp`, so queued listeners never persist it in the jobs table / Redis. A listener that read
+  it must stop doing so; every other field is unchanged.
 - `$validSignature` (always `true`) is removed from every event.
 
 ### Notifications

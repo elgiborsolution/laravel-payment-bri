@@ -17,7 +17,8 @@ See [UPGRADE.md](UPGRADE.md#from-3x-to-40) for every change with a diff.
   gains `?string $tenant` and replaces `QrisPaymentTenantNotified`; `$validSignature` removed everywhere.
   `BrivaPaymentPaid` and `QrisPaymentPaid` implement laravel-support `PaymentReceived` (snapshot getters; QRIS
   reference = `originalReferenceNo`; tenant `''`/`'default'` → null); event properties are readonly.
-  `raw()` is the verified payload without `additionalInfo.passApp`.
+  `$payload` / `raw()` of `BrivaPaymentPaid`, `QrisPaymentPaid` and `QrisPaymentNotified` no longer contain
+  `additionalInfo.passApp` (stripped at construction, so queued listeners never serialize it).
 - Notifications with a paid amount that has a non-zero digit past two decimals get `400` (was matched at 2 dp) and log
   a warning.
 - A BRIVA retry matching a pre-3.0 notification row (keyed by `paymentRequestId` only) is a duplicate only when it is

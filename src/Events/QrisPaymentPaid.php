@@ -5,6 +5,7 @@ namespace ESolution\BriPayments\Events;
 use DateTimeImmutable;
 use ElgiborSolution\Support\Payments\PaymentReceived;
 use ESolution\BriPayments\Events\Concerns\SnapshotsPayment;
+use ESolution\BriPayments\Support\SnapNotification;
 
 /**
  * A verified, first-time QRIS payment (latestTransactionStatus '00'), fired once, after the idempotency row
@@ -28,12 +29,16 @@ class QrisPaymentPaid implements PaymentReceived
 
     public readonly DateTimeImmutable $paidAt;
 
+    /** @var array<string, mixed> verified notification body without additionalInfo.passApp */
+    public readonly array $payload;
+
     public function __construct(
-        public readonly array $payload,
+        array $payload,
         public readonly array $headers,
         public readonly ?string $tenant = null,
         public readonly bool $billVerified = true,
     ) {
+        $this->payload = SnapNotification::withoutSecrets($payload);
         $this->channel = 'qris';
         $this->reference = (string) ($payload['originalReferenceNo'] ?? '');
         $this->amount = self::normalizeAmount($payload['amount']['value'] ?? null);
