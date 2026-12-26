@@ -8,7 +8,11 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::dropIfExists('bri_access_tokens');
+        // Rerun-safe: never drop or recreate a table that already holds data.
+        if (Schema::hasTable('bri_access_tokens')) {
+            return;
+        }
+
         Schema::create('bri_access_tokens', function (Blueprint $table) {
             $table->id();
 

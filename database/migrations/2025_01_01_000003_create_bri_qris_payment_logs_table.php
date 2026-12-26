@@ -8,6 +8,11 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Rerun-safe: never drop or recreate a table that already holds data.
+        if (Schema::hasTable('bri_qris_payment_logs')) {
+            return;
+        }
+
         Schema::create('bri_qris_payment_logs', function (Blueprint $table) {
             $table->bigIncrements('id');
 

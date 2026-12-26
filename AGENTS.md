@@ -14,7 +14,7 @@ php artisan migrate
 - Migrations are **publish-only** (the provider does not auto-load them): run `vendor:publish --tag=bri-migrations` then `migrate`, again after every upgrade that adds a migration.
 - `bri-payments-config` / `bri-payments-migrations` still work: deprecated aliases of the tags above, removed in the next major.
 - Tables: `bri_clients`, `bri_access_tokens`, `bri_va_payment_logs`, `bri_qris_payment_logs`, `bri_payment_notifications`. Models and the `auth.b2b` middleware use `bri.connection` (null = default; under tenancy set `BRI_DB_CONNECTION` to the central connection). The migrations themselves set **no connection**: under tenancy run them on the central DB with `php artisan migrate --database=<central>`.
-- The `bri_clients` create migration calls `Schema::dropIfExists('bri_clients')` before creating it: never re-run it on a database that has client rows.
+- Create migrations are rerun-safe: `up()` returns early when the table already exists (nothing is dropped).
 - Required env: `BRI_BASE_URL` (no default; `https://partner.api.bri.co.id` or `https://sandbox.partner.api.bri.co.id`), `BRI_CLIENT_ID`, `BRI_CLIENT_SECRET`; QRIS `BRI_SNAP_PARTNER_ID`, `BRI_SNAP_MERCHANT_ID`, `BRI_SNAP_TERMINAL_ID`, `BRI_SNAP_PUBLIC_KEY_PATH` (verifies BRI's token-request signature, path relative to `base_path()`); BRIVA Non-SNAP `BRI_BRIVA_INSTITUTION_CODE`, `BRI_BRIVA_NUMBER`; `BRI_BRIVA_SNAP_PUBLIC_KEY_PATH` (BRI token-request signature on BRIVA).
 - **SNAP private key (outbound B2B token signing)**: `SnapSignature` reads `common.private_key` (PEM string) or else `common.private_key_path` (relative to `base_path()`), and falls back to `base_path('/private.key.pem')`. Neither key is in the shipped config and no env var maps to them: set `bri.common.private_key(_path)` in your published `config/bri.php`, or use a `bri_clients.private_key` row (tenant clients). `BRI_SNAP_PRIVATE_KEY_PATH` maps to `bri.qris.private_key_path`, which **nothing reads**.
 - **BRIVA SNAP** (`BrivaSnapClient`) needs `briva.partner_service_id`, `briva.partner_id`, `briva.channel_id`, which only come from a `bri_clients` row (`briva_partner_service_id`, `briva_partner_id`, `briva_channel_id`) via `BriConfig::for($tenant)`. There is no env/config fallback: create a `bri_clients` row for the tenant (or `default`) before using it.
@@ -67,10 +67,13 @@ None. All routes are provider-facing and authenticated by B2B token + signature;
 |---|---|---|
 | `BrivaPaymentNotified` | Verified, first-time, amount-matching BRIVA payment (bill marked `PAID`), after commit | `array $payload` (BRI notify body: `virtualAccountNo`, `paymentRequestId`, `additionalInfo.paymentAmount`, ...), `array $headers` (no `Authorization`), `bool $validSignature` (always true) |
 | `BrivaPaymentTenantNotified` | Same, tenant route | same + `string $tenant` |
-| `QrisPaymentNotified` | (a) verified `latestTransactionStatus` `00`, first-time, amount-matching (bill marked `PAID`), after commit; (b) **also** any verified notify whose status is missing or not `00` (nothing marked paid, not de-duplicated) | `array $payload` (`originalReferenceNo`, `originalPartnerReferenceNo`, `latestTransactionStatus`, `amount.value`, ...), `$headers`, `$validSignature` |
+| `QrisPaymentNotified` | (a) verified `latestTransactionStatus` `00`, first-time, after commit, right after `QrisPaymentPaid` (normally the stored bill amount-matched and is marked `PAID`; with `require_stored_bill=false` and no stored bill, no amount check); (b) **also** any verified notify whose status is missing or not `00` (nothing marked paid, not de-duplicated) | `array $payload` (`originalReferenceNo`, `originalPartnerReferenceNo`, `latestTransactionStatus`, `amount.value`, ...), `$headers`, `$validSignature` |
 | `QrisPaymentTenantNotified` | Same, tenant route | same + `string $tenant` |
+| `QrisPaymentPaid` | Verified `latestTransactionStatus` `00`, first-time, after commit, once, dispatched **before** `QrisPaymentNotified`/`TenantNotified`; single-tenant and tenant routes. Normally the stored bill amount-matched and is marked `PAID`; with `require_stored_bill=false` and no stored bill it fires without an amount check (`billVerified` false) | `array $payload`, `array $headers`, `?string $tenant` (null = single-tenant route), `bool $billVerified` |
 
-**Paid events:** `BrivaPaymentNotified` / `BrivaPaymentTenantNotified`, and `QrisPaymentNotified` / `QrisPaymentTenantNotified` **only when `$event->payload['latestTransactionStatus'] === '00'`**.
+**Paid events:** `BrivaPaymentNotified` / `BrivaPaymentTenantNotified` (BRIVA notify has no status; they fire only for a settled payment) and `QrisPaymentPaid`. `QrisPaymentNotified` / `QrisPaymentTenantNotified` are notification events: `$event->isPaid()` is true only for `latestTransactionStatus` `00`; never treat them as paid without that check.
+
+**Listener failures:** paid events are fired once, after the idempotency row is committed. If a synchronous listener throws, BRI gets an error but a retry is a duplicate, so the event is **not fired again**. Use queued listeners (`ShouldQueue`) for fulfilment/journals.
 
 ### Callback behaviour
 
@@ -96,7 +99,8 @@ No fake yet. Outbound: `Http::fake` for `BRI_BASE_URL` (e.g. `https://sandbox.pa
 - Money: decimal strings + bcmath, never float.
 - Client secret never in request input or event payloads; event headers drop the bearer token; issued B2B tokens stored as SHA-256.
 - Outbound HTTP: 10s connect timeout + configured timeout.
-- Released migrations are immutable: schema changes get a new, rerun-safe migration.
+- Released migrations are immutable: schema changes get a new, rerun-safe migration. Create migrations guard with `Schema::hasTable` and never drop in `up()`.
+- `QrisPaymentPaid` fires only for a settled `00` payment, once; `QrisPaymentNotified` keeps firing for every verified notification.
 - Signature helper routes stay opt-in (`BRI_SIGNATURE_HELPER`), never in production.
 
 ## Working on this repo

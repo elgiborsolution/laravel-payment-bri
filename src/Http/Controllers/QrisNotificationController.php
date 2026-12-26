@@ -3,6 +3,7 @@
 namespace ESolution\BriPayments\Http\Controllers;
 
 use ESolution\BriPayments\Events\QrisPaymentNotified;
+use ESolution\BriPayments\Events\QrisPaymentPaid;
 use ESolution\BriPayments\Events\QrisPaymentTenantNotified;
 use ESolution\BriPayments\Models\BriQrisPaymentLog;
 use ESolution\BriPayments\Support\SnapNotification;
@@ -66,6 +67,12 @@ class QrisNotificationController extends SnapNotificationController
             ->orderByDesc('id');
         SnapNotification::scopeTenant($bill, $tenant);
 
-        return $this->settleAndDispatch('qris', (string) $payload['originalReferenceNo'], $tenant, $bill, $payload['amount']['value'], $payload, $dispatch, $okExtra);
+        // Runs only for a first '00' payment. Paid goes first so a throwing legacy listener cannot suppress it.
+        $paid = function (bool $billVerified) use ($dispatch, $payload, $request, $tenant) {
+            Event::dispatch(new QrisPaymentPaid($payload, $this->safeHeaders($request), $tenant, $billVerified));
+            $dispatch();
+        };
+
+        return $this->settleAndDispatch('qris', (string) $payload['originalReferenceNo'], $tenant, $bill, $payload['amount']['value'], $payload, $paid, $okExtra);
     }
 }

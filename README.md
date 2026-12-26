@@ -292,16 +292,28 @@ mismatch → `404xx13` (nothing is recorded, so BRI may retry).
 Events (`validSignature` is always `true` now; `headers` never contain the bearer token):
 
 ```php
-use ESolution\BriPayments\Events\QrisPaymentNotified;        // also QrisPaymentTenantNotified ($event->tenant)
+use ESolution\BriPayments\Events\QrisPaymentPaid;            // single-tenant and tenant routes ($event->tenant, null = single)
 use ESolution\BriPayments\Events\BrivaPaymentNotified;       // also BrivaPaymentTenantNotified ($event->tenant)
 
-Event::listen(QrisPaymentNotified::class, function ($event) {
+Event::listen(QrisPaymentPaid::class, function ($event) {
     // $event->payload — the bill row is already PAID; fulfil the order here.
 });
 ```
 
-QRIS notifications whose `latestTransactionStatus` is missing or not `00` are forwarded to the event but do
-not mark anything paid. Amounts may be JSON strings or numbers; numbers must be exact at 2 decimals,
+**QRIS: listen to `QrisPaymentPaid`** to fulfil orders. It fires once per payment, only for
+`latestTransactionStatus` `00`. `QrisPaymentNotified` / `QrisPaymentTenantNotified` are *notification* events:
+they also fire for every verified notification whose status is missing or not `00` (nothing marked paid, not
+de-duplicated). If you keep listening to them, check `$event->isPaid()` first. BRIVA notifications carry no
+status (the notification itself is the payment), so `BrivaPaymentNotified` / `BrivaPaymentTenantNotified` fire
+only for a settled payment.
+
+`QrisPaymentPaid` is dispatched before the legacy QRIS events, so a failing legacy listener cannot suppress it.
+`$event->billVerified` is `true` when a stored bill was found, its amount matched and it is now `PAID`; it is
+`false` only with `BRI_REQUIRE_STORED_BILL=false` and no stored bill (no amount check: check it yourself).
+
+> Paid events fire once, after the idempotency row is committed. If a synchronous listener throws, the
+> event is **not fired again** (BRI's retry is a duplicate). Use queued listeners (`ShouldQueue`) for
+> order fulfilment and journals. Amounts may be JSON strings or numbers; numbers must be exact at 2 decimals,
 otherwise the request gets `400` (invalid format), never a permanent reject.
 
 ## Examples
@@ -361,6 +373,7 @@ class VaController
 ## Production Notes & Security
 
 - After upgrading run `php artisan vendor:publish --tag=bri-migrations` then `php artisan migrate` (publish-only migrations): `bri_payment_notifications` is required for idempotency.
+- Create migrations are rerun-safe: if the table already exists, `up()` does nothing (it never drops it).
 - B2B access tokens issued to BRI are stored as SHA-256 hashes.
 - The old `bri/get-signature-auth` helper is removed. The symmetric `bri/get-signature` helper is only
   registered when `BRI_SIGNATURE_HELPER=true` — never enable it in production.
@@ -379,6 +392,15 @@ class VaController
 ---
 
 ## Upgrading
+
+### 3.1 → 3.2.0
+
+- QRIS listeners: move from `QrisPaymentNotified` / `QrisPaymentTenantNotified` to `QrisPaymentPaid`, or guard
+  the old listener with `if (! $event->isPaid()) return;`. The old events still fire for non-success
+  statuses (unchanged), so a listener that treats them as "paid" can mark an unpaid order paid.
+- Create migrations no longer drop their table before creating it; re-publishing / re-running them no longer
+  wipes `bri_clients` / `bri_access_tokens`. Re-publish to get the safe versions:
+  `php artisan vendor:publish --tag=bri-migrations --force` (overwrites local edits to those files; already-run migrations are not executed again).
 
 ### 2.x → 3.0.0
 

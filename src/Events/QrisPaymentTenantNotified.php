@@ -10,4 +10,10 @@ class QrisPaymentTenantNotified
         public bool $validSignature,
         public string $tenant
     ){}
+
+    /** True only for a settled payment (`latestTransactionStatus` '00'); listen to QrisPaymentPaid instead. */
+    public function isPaid(): bool
+    {
+        return ($this->payload['latestTransactionStatus'] ?? null) === '00';
+    }
 }
