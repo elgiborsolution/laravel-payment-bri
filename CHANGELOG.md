@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [3.1.0] - 2026-12-26
+
+### Added
+- Standard publish tags `bri-config` and `bri-migrations` (same files as before).
+- `AGENTS.md`, `CLAUDE.md` and `llms.txt`: package reference for developers and AI agents (API, routes, events,
+  callback verification / idempotency / amount rules, app-side accounting journals).
+
+### Deprecated
+- Publish tags `bri-payments-config` and `bri-payments-migrations`: still work, removed in the next major.
+
+### Changed
+- README install steps now publish the migrations too (`vendor:publish --tag=bri-migrations` then `migrate`;
+  migrations are publish-only).
+
 ## [3.0.0] - 2026-12-26
 
 ### Breaking

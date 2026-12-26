@@ -1,0 +1,19 @@
+# elgibor-solution/laravel-payment-bri
+
+> Laravel 12/13 package (PHP 8.2+) for Bank BRI QRIS MPM Dynamic (SNAP) and BRIVA virtual accounts (Non-SNAP and SNAP). Outbound clients create QR / VA and query status; provider-facing routes issue B2B tokens to BRI and receive payment notifications that are verified (token + HMAC-SHA512 signature + timestamp), de-duplicated in `bri_payment_notifications`, amount-checked with bcmath against the stored bill, and then fire a paid event once. Multi-tenant via `bri_clients`.
+
+- Migrations are publish-only: `php artisan vendor:publish --tag=bri-migrations` then `php artisan migrate` (`bri-payments-*` tags are deprecated aliases).
+- No permissions: all routes are provider-facing.
+- Paid events: `BrivaPaymentNotified` / `BrivaPaymentTenantNotified`; `QrisPaymentNotified` / `QrisPaymentTenantNotified` only when `latestTransactionStatus` is `00`. Apps write their own accounting journals in a listener keyed on the payment request id.
+
+## Docs
+
+- [README](https://github.com/elgiborsolution/laravel-payment-bri/blob/main/README.md): install, config, QRIS / BRIVA usage, webhooks, security, upgrading
+- [AGENTS.md](https://github.com/elgiborsolution/laravel-payment-bri/blob/main/AGENTS.md): API, routes, events, callback rules, invariants
+- [CHANGELOG](https://github.com/elgiborsolution/laravel-payment-bri/blob/main/CHANGELOG.md)
+- [Config](https://github.com/elgiborsolution/laravel-payment-bri/blob/main/config/bri.php)
+
+## Optional
+
+- [Notification tests](https://github.com/elgiborsolution/laravel-payment-bri/blob/main/tests/BrivaNotificationTest.php): signing and settlement examples
+- [Test helpers](https://github.com/elgiborsolution/laravel-payment-bri/blob/main/tests/TestCase.php): `issueToken()`, `snapHeaders()`
