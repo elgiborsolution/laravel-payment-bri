@@ -44,6 +44,12 @@ class BriFake
     /** @var array<string, list<int|\Throwable>> */
     private array $failures = [];
 
+    /** @var array<string, list<string>> issued access token => client secrets it may sign with */
+    private array $tokens = [];
+
+    /** @var array<string, true> QRIS originalReferenceNo => paid ('*' = all) */
+    private array $paidQris = [];
+
     private function __construct(private string $baseUrl, private array $overrides) {}
 
     /**
@@ -51,10 +57,11 @@ class BriFake
      */
     public static function fake(array $overrides = []): static
     {
+        self::guard();
         [$private, $public] = self::$keys ??= self::generateKeys();
 
         config([
-            'bri.base_url' => config('bri.base_url') ?: 'https://sandbox.partner.api.bri.co.id',
+            'bri.base_url' => config('bri.base_url') ?: 'https://bri.test',
             'bri.common.client_id' => config('bri.common.client_id') ?: 'bri-fake-client',
             'bri.common.client_secret' => Str::random(40),
             'bri.common.private_key' => $private,
@@ -80,6 +87,7 @@ class BriFake
      */
     public static function client(?string $tenant = null, array $attributes = []): BriClient
     {
+        self::guard();
         [$private, $public] = self::$keys ??= self::generateKeys();
 
         $client = BriClient::query()
@@ -96,9 +104,11 @@ class BriFake
                 'briva_partner_id' => 'bri-fake-partner',
                 'briva_channel_id' => '95221',
             ]);
-        $client->private_key ??= $private;
-        $client->qris_public_key ??= $public;
-        $client->briva_public_key ??= $public;
+        // Force the fake keys, and base_url null so BriConfig falls back to the faked bri.base_url.
+        $client->private_key = $private;
+        $client->qris_public_key = $public;
+        $client->briva_public_key = $public;
+        $client->base_url = null;
         $client->fill($attributes)->save();
         Cache::forget("bri_client_{$tenant}"); // BriConfig::for() caches the row for 1h
 
@@ -108,7 +118,19 @@ class BriFake
     /** The next call to $endpoint gets HTTP $failure (SNAP error body), or throws $failure. */
     public function failNext(string $endpoint, int|\Throwable $failure = 500): static
     {
+        $names = [...array_unique(array_column(self::ENDPOINTS, 0)), 'briva'];
+        if (! in_array($endpoint, $names, true)) {
+            throw new \InvalidArgumentException("Unknown BRI endpoint [{$endpoint}]; use one of: " . implode(', ', $names));
+        }
         $this->failures[$endpoint][] = $failure;
+
+        return $this;
+    }
+
+    /** qris.query answers latestTransactionStatus 00 for $originalReferenceNo (null = every QR); default is 03 pending. */
+    public function markQrisPaid(?string $originalReferenceNo = null): static
+    {
+        $this->paidQris[$originalReferenceNo ?? '*'] = true;
 
         return $this;
     }
@@ -147,6 +169,10 @@ class BriFake
             return null; // unknown path: let other stubs (or the network) handle it
         }
 
+        if ($name !== 'briva' && $name !== 'briva.token' && ! $this->validSignature($name, $request)) {
+            return Http::response(['responseCode' => '401' . $service . '00', 'responseMessage' => 'Unauthorized. Signature'], 401);
+        }
+
         if ($failure = empty($this->failures[$name]) ? null : array_shift($this->failures[$name])) {
             if ($failure instanceof \Throwable) {
                 throw $failure;
@@ -158,7 +184,52 @@ class BriFake
             ], $failure);
         }
 
-        return Http::response(array_replace_recursive($this->success($name, $service, $request->data()), $this->overrides[$name] ?? []));
+        $body = array_replace_recursive($this->success($name, $service, $request->data()), $this->overrides[$name] ?? []);
+        if ($name === 'token' && isset($body['accessToken'])) {
+            $this->tokens[$body['accessToken']] = $this->secretsFor($request->header('X-CLIENT-KEY')[0] ?? '');
+        }
+
+        return Http::response($body);
+    }
+
+    /**
+     * Mirrors SnapSignature: token = RSA-SHA256(X-CLIENT-KEY|X-TIMESTAMP) with the fake key; transactions =
+     * hex HMAC-SHA512(client secret, METHOD:path:token:sha256(json, unescaped slashes):X-TIMESTAMP) with a token this fake issued.
+     */
+    private function validSignature(string $name, Request $request): bool
+    {
+        $header = fn (string $h) => (string) ($request->header($h)[0] ?? '');
+        if ($name === 'token') {
+            return openssl_verify($header('X-CLIENT-KEY') . '|' . $header('X-TIMESTAMP'), (string) base64_decode($header('X-SIGNATURE'), true), self::$keys[1], OPENSSL_ALGO_SHA256) === 1;
+        }
+
+        $token = substr($header('Authorization'), 7);
+        $path = (string) parse_url(substr($request->url(), strlen($this->baseUrl)), PHP_URL_PATH);
+        $json = json_decode($request->body(), true);
+        $bodyHash = hash('sha256', is_array($json) ? json_encode($json, JSON_UNESCAPED_SLASHES) : $request->body());
+        foreach ($this->tokens[$token] ?? [] as $secret) {
+            $expected = hash_hmac('sha512', implode(':', [$request->method(), $path, $token, $bodyHash, $header('X-TIMESTAMP')]), $secret);
+            if (hash_equals($expected, $header('X-SIGNATURE'))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Secrets the package may sign with for this client id: the global config secret and the bri_clients row's. */
+    private function secretsFor(string $clientId): array
+    {
+        $row = BriClient::query()->where('client_id', $clientId)->value('client_secret');
+
+        return array_values(array_filter([config('bri.common.client_secret'), $row]));
+    }
+
+    private static function guard(): void
+    {
+        if (! app()->runningUnitTests()) {
+            throw new \LogicException('BriFake can only be used in tests (APP_ENV=testing).');
+        }
     }
 
     /** @return array{0: ?string, 1: ?string} */
@@ -188,8 +259,9 @@ class BriFake
             'qris.query' => $ok + [
                 'originalReferenceNo' => $req['originalReferenceNo'] ?? null,
                 'serviceCode' => $req['serviceCode'] ?? '17',
-                'latestTransactionStatus' => '00',
-                'transactionStatusDesc' => 'Success',
+                ...(isset($this->paidQris['*']) || isset($this->paidQris[$req['originalReferenceNo'] ?? ''])
+                    ? ['latestTransactionStatus' => '00', 'transactionStatusDesc' => 'Success']
+                    : ['latestTransactionStatus' => '03', 'transactionStatusDesc' => 'Pending']),
             ],
             'va.create', 'va.update', 'va.inquiry', 'va.delete', 'va.status', 'va.update-status' => $ok + ['virtualAccountData' => $req],
             'va.report' => $ok + ['virtualAccountData' => []],

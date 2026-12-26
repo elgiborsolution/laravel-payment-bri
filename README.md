@@ -368,7 +368,9 @@ class VaController
 `ESolution\BriPayments\Testing\BriFake` fakes the BRI API with `Http::fake` (only the `bri.base_url` host;
 your own `Http::fake` stubs keep working) and writes generated test keys/secret into `config('bri')`, so the real
 clients, signing, logs and events run. `BriCallback` builds BRI's inbound requests signed exactly as the package
-verifies them (B2B token request + notification).
+verifies them (B2B token request + notification). The fake checks the package's outbound signatures (401 on
+mismatch), defaults `bri.base_url` to `https://bri.test` when unset, answers `qris.query` as pending (`03`) until
+`$bri->markQrisPaid($referenceNo)`, and refuses to run unless `APP_ENV=testing`.
 
 ```php
 use ESolution\BriPayments\Testing\{BriFake, BriCallback};

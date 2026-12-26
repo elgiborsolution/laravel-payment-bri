@@ -115,4 +115,55 @@ class BriFakeTest extends TestCase
         $bri->assertNothingSent();
         $bri->assertNotSent('va.create');
     }
+
+    public function test_outbound_request_signed_with_wrong_secret_gets_401(): void
+    {
+        BriFake::fake();
+        $client = new QrisMultiTenantClient();
+        $client->getToken(); // token issued for the configured secret
+        config(['bri.common.client_secret' => 'not-the-secret']);
+
+        $res = (new QrisMultiTenantClient())->generateQr('INV-5', '10000');
+
+        $this->assertSame('4014700', $res['responseCode']);
+        $this->assertSame('PENDING', BriQrisPaymentLog::where('reff_id', 'INV-5')->value('status'));
+    }
+
+    public function test_qris_query_is_pending_until_marked_paid(): void
+    {
+        $bri = BriFake::fake();
+        (new QrisMultiTenantClient())->generateQr('INV-6', '10000');
+        $ref = BriQrisPaymentLog::where('reff_id', 'INV-6')->value('bri_reference_no');
+
+        $this->assertSame('03', (new QrisMultiTenantClient())->inquiryPayment('INV-6')['latestTransactionStatus']);
+        $bri->markQrisPaid($ref);
+        $this->assertSame('00', (new QrisMultiTenantClient())->inquiryPayment('INV-6')['latestTransactionStatus']);
+    }
+
+    public function test_client_forces_fake_keys_and_base_url_on_existing_rows(): void
+    {
+        BriFake::fake();
+        \ESolution\BriPayments\Models\BriClient::create(['tenant_id' => 't2', 'client_id' => 'real', 'client_secret' => 's2', 'base_url' => 'https://partner.api.bri.co.id', 'qris_public_key' => 'other', 'briva_partner_service_id' => '77777', 'briva_partner_id' => 'p', 'briva_channel_id' => 'c']);
+
+        BriFake::client('t2');
+        $res = (new BrivaSnapClient('t2'))->createVa(['virtualAccountName' => 'A', 'trxId' => 'INV-7'], '1.00');
+
+        $this->assertSame('2002700', $res['responseCode']);
+        Http::assertNotSent(fn ($r) => str_contains($r->url(), 'partner.api.bri.co.id'));
+    }
+
+    public function test_fail_next_rejects_unknown_endpoint(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        BriFake::fake()->failNext('va.craete');
+    }
+
+    public function test_refuses_to_run_outside_tests(): void
+    {
+        $this->app['env'] = 'production'; // runningUnitTests() is env === 'testing'
+
+        $this->assertThrows(fn () => BriFake::fake(), \LogicException::class);
+        $this->assertThrows(fn () => BriFake::client(), \LogicException::class);
+        $this->app['env'] = 'testing';
+    }
 }
